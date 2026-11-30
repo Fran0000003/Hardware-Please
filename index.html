@@ -1,0 +1,194 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="Hardware, Please: un videojuego de gestión e inspección tecnológica.">
+
+    <title>Hardware, Please</title>
+
+    <link rel="stylesheet" href="styles/style.css">
+    <script type="module" src="scripts/app.js"></script>
+</head>
+
+<body>
+
+    <main id="game-container">
+
+        <!-- GAME HEADER -->
+        <header class="game-header">
+
+            <div class="logo">
+                <span class="logo-icon">⬡</span>
+                <span>HARDWARE<span class="highlight">, PLEASE</span></span>
+            </div>
+
+            <div class="system-status">
+                <span class="status-indicator"></span>
+                SISTEMA OPERATIVO
+            </div>
+
+        </header>
+
+
+        <!-- MAIN MENU -->
+        <section id="main-menu" class="screen">
+
+            <div class="hero">
+
+                <div class="hero-content">
+
+                    <span class="eyebrow">
+                        AGENCIA INTERNACIONAL DE CONTROL TECNOLÓGICO
+                    </span>
+
+                    <h1>
+                        EL FUTURO<br>
+                        ESTÁ EN TUS <span class="highlight">MANOS</span>
+                    </h1>
+
+                    <p class="hero-description">
+                        Inspecciona mercancías tecnológicas, verifica documentos
+                        y descubre productos ilegales. Cada decisión tiene consecuencias.
+                    </p>
+
+                    <div class="menu-buttons">
+
+                        <button id="start-button" class="btn-primary">
+                            ▶ COMENZAR JORNADA
+                        </button>
+
+                        <button id="instructions-button" class="btn-secondary">
+                            INSTRUCCIONES
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <div class="hero-decoration">
+
+                    <div class="scanner-circle">
+                        <div class="scanner-inner">
+                            HW
+                        </div>
+                    </div>
+
+                    <div class="scanner-line"></div>
+
+                    <span class="decoration-label">
+                        CONTROL SYSTEM // ONLINE
+                    </span>
+
+                </div>
+
+            </div>
+
+
+            <!-- GAME INFORMATION -->
+            <section class="game-info">
+
+                <article class="info-card">
+                    <span class="info-icon">⌕</span>
+                    <h3>INSPECCIÓN</h3>
+                    <p>Examina cada componente electrónico.</p>
+                </article>
+
+                <article class="info-card">
+                    <span class="info-icon">▤</span>
+                    <h3>DOCUMENTACIÓN</h3>
+                    <p>Comprueba modelos, fabricantes y números de serie.</p>
+                </article>
+
+                <article class="info-card">
+                    <span class="info-icon">⚙</span>
+                    <h3>DIAGNÓSTICO</h3>
+                    <p>Detecta defectos y manipulaciones.</p>
+                </article>
+
+                <article class="info-card">
+                    <span class="info-icon">◇</span>
+                    <h3>DECISIONES</h3>
+                    <p>Aprueba o rechaza cada mercancía.</p>
+                </article>
+
+            </section>
+
+        </section>
+
+
+        <!-- INSTRUCTIONS SCREEN -->
+        <section id="instructions-screen" class="screen hidden">
+
+            <div class="panel">
+
+                <h2>MANUAL DEL INSPECTOR</h2>
+
+                <p>
+                    Tu trabajo consiste en controlar la entrada de productos
+                    tecnológicos en el país.
+                </p>
+
+                <ul>
+                    <li>Comprueba los documentos de cada mercancía.</li>
+                    <li>Examina los números de serie y fabricantes.</li>
+                    <li>Utiliza herramientas de diagnóstico.</li>
+                    <li>Aprueba los productos legales.</li>
+                    <li>Rechaza los productos defectuosos o ilegales.</li>
+                </ul>
+
+                <p>
+                    Cada error tendrá consecuencias económicas.
+                    Mantén tu saldo positivo y controla el número de errores.
+                </p>
+
+                <button id="back-button" class="btn-secondary">
+                    VOLVER AL MENÚ
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- INSPECTION SCREEN -->
+        <section id="inspection-screen" class="screen hidden">
+
+            <div class="panel">
+
+                <h2>MESA DE INSPECCIÓN</h2>
+
+                <p>
+                    Examina la mercancía y comprueba que cumple
+                    con las normas de importación.
+                </p>
+
+                <div id="inspection-content">
+
+                    <p>Esperando mercancía...</p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- GAME FOOTER -->
+        <footer class="game-footer">
+
+            <span>HARDWARE, PLEASE © 2026</span>
+
+            <span>INTERNATIONAL TECHNOLOGY CONTROL AGENCY</span>
+
+            <span>VERSION 1.0</span>
+
+        </footer>
+
+    </main>
+
+</body>
+</html>
