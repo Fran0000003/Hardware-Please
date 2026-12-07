@@ -7,655 +7,2343 @@ import DocumentViewController from "../controllers/documentViewController.js";
 import ScannerController from "../controllers/scannerController.js";
 import ScannerViewController from "../controllers/scannerViewController.js";
 import VisualInspectionController from "../controllers/visualInspectionController.js";
-import VisualInspectionViewController from "../controllers/visualInspectionViewController.js";
 import RuleBookController from "../controllers/ruleBookController.js";
+import PauseController from "../controllers/pauseController.js";
+import SoundController from "../controllers/soundController.js";
+import TimerController from "../controllers/timerController.js";
+import DeskViewController from "../controllers/deskViewController.js";
+import RecordController from "../controllers/recordController.js";
+
 import Player from "./player.js";
 
 export default class Game {
 
     constructor() {
-        this.mainMenu = document.getElementById("main-menu");
-        this.instructionsScreen = document.getElementById("instructions-screen");
-        this.inspectionScreen = document.getElementById("inspection-screen");
-        this.inspectionContent = document.getElementById("inspection-content");
 
-        this.startButton = document.getElementById("start-button");
-        this.instructionsButton = document.getElementById("instructions-button");
-        this.backButton = document.getElementById("back-button");
+        // Main interface.
+
+        this.mainMenu = this.GetElement("main-menu");
+        this.instructionsScreen = this.GetElement("instructions-screen");
+        this.inspectionScreen = this.GetElement("inspection-screen");
+        this.inspectionContent = this.GetElement("inspection-content");
+
+        this.startButton = this.GetElement("start-button");
+        this.instructionsButton = this.GetElement("instructions-button");
+        this.backButton = this.GetElement("back-button");
+
+        // Main controllers.
 
         this.productController = new ProductController();
         this.ruleBookController = new RuleBookController();
+        this.soundController = new SoundController();
+        this.timerController = new TimerController(240);
+        this.recordController = new RecordController();
+
+        // Game state.
 
         this.player = null;
-        this.inspectionController = null;
         this.shiftController = null;
+        this.inspectionController = null;
         this.currentProduct = null;
         this.isRunning = false;
+        this.lastDecisionResult = null;
+
+        // Campaign state.
+
+        this.currentDay = 1;
+        this.totalDays = 2;
+        this.products = [];
+
+        this.dayProducts = {
+            1: [1, 2, 3, 4, 6, 9, 10, 11],
+            2: [5, 7, 8, 12, 13, 14, 15, 16]
+        };
+
+        this.totalGameplayTime = 0;
+        this.dayStartStatistics = null;
+
+        // Personal record state.
+
+        this.recordRegistered = false;
+        this.recordResult = null;
+
+        // Timer and transition state.
+
+        this.timerInterval = null;
+        this.timeWarningPlayed = false;
+        this.timeCriticalPlayed = false;
+
+        this.pendingOutcome = null;
+        this.transitionEndTime = null;
+        this.transitionDuration = 1500;
+
+        this.characterArrivalTime = 0;
+
+        this.ResetMission();
+
+        // Pause settings.
+
+        this.pauseController = new PauseController(this);
+
+        this.soundController.SetEnabled(
+            this.pauseController.IsSoundEnabled()
+        );
 
         this.InitializeTools();
+        this.InitializePauseMenu();
+        this.InitializeSoundEvents();
+
         this.ResetInspection();
         this.SetupMenu();
+        this.UpdateRecordsDisplay();
+    }
+
+    // DOM utilities.
+
+    GetElement(id) {
+        return document.getElementById(id);
+    }
+
+    SetText(id, value) {
+
+        const element = this.GetElement(id);
+
+        if (element) element.textContent = value;
+    }
+
+    BindButton(id, callback) {
+
+        const button = this.GetElement(id);
+
+        if (button) button.onclick = callback;
+    }
+
+    EscapeHTML(value) {
+
+        return String(value ?? "").replace(
+            /[&<>"']/g,
+            character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[character]
+        );
     }
 
     // Initialize inspection tools.
 
     InitializeTools() {
+
         this.documentController = new DocumentController();
+
         this.documentViewController =
             new DocumentViewController(this.documentController);
 
         this.scannerController = new ScannerController();
-        this.scannerViewController =
-            new ScannerViewController(this.scannerController);
+
+        this.scannerViewController = new ScannerViewController(
+            this.scannerController,
+            this.soundController,
+            () => this.CanInteract(),
+            () => this.pauseController.IsPaused()
+        );
 
         this.visualInspectionController =
             new VisualInspectionController();
 
-        this.visualInspectionViewController =
-            new VisualInspectionViewController(
-                this.visualInspectionController
-            );
+        this.deskViewController = new DeskViewController(
+            this.visualInspectionController,
+            this.scannerViewController,
+            this.soundController,
+            () => this.CanInteract()
+        );
     }
 
-    // Reset the current inspection state.
+    InitializePauseMenu() {
+
+        if (this.GetElement("pause-menu")) return;
+
+        this.inspectionScreen.insertAdjacentHTML(
+            "beforeend",
+            this.pauseController.Render()
+        );
+
+        this.pauseController.BindEvents();
+    }
+
+    // Configure centralized sound effects.
+
+    InitializeSoundEvents() {
+
+        document.addEventListener("click", event => {
+
+            const button = event.target.closest("button");
+
+            if (!button || button.disabled) return;
+
+            const excludedButtons = [
+                "resume-button",
+                "toggle-sound-button",
+                "pause-rule-book-button",
+                "restart-shift-button",
+                "exit-shift-button",
+                "approve-button",
+                "reject-button",
+                "desk-rotate-button",
+                "desk-money-button"
+            ];
+
+            if (excludedButtons.includes(button.id)) return;
+            if (button.classList.contains("desk-zone")) return;
+
+            const sounds = {
+                "open-rule-book-button": "paper",
+                "desk-document-button": "paper",
+                "document-button": "paper",
+                "regulation-details-button": "paper"
+            };
+
+            this.soundController.Play(
+                sounds[button.id] || "click"
+            );
+
+        }, true);
+    }
+
+    // Reset inspection state.
 
     ResetInspection() {
+
         this.documentVerified = false;
         this.scannerCompleted = false;
         this.visualInspectionCompleted = false;
+        this.decisionProcessed = false;
 
         this.documentVerificationResult = null;
         this.scannerResult = null;
+        this.visualInspectionResult = null;
+
+        this.pendingOutcome = null;
+        this.transitionEndTime = null;
+
+        this.characterArrivalTime =
+            this.timerController.GetElapsedTime();
     }
 
-    // Configure main menu events.
+    ResetMission() {
+
+        this.secretNoteDiscovered = false;
+        this.bribeOffered = false;
+        this.bribeAccepted = false;
+        this.bribeAmount = 0;
+        this.bribeDecision = null;
+    }
+
+    // Configure main menu controls.
 
     SetupMenu() {
+
         this.startButton.onclick = () => this.Start();
-        this.instructionsButton.onclick = () => this.ShowInstructions();
-        this.backButton.onclick = () => this.ShowMainMenu();
+
+        this.instructionsButton.onclick =
+            () => this.ShowInstructions();
+
+        this.backButton.onclick =
+            () => this.ShowMainMenu();
+
+        this.BindButton(
+            "reset-records-button",
+            () => this.ResetPersonalRecords()
+        );
     }
 
-    // Start a new inspection shift.
+    // Display persistent personal records.
+
+    UpdateRecordsDisplay() {
+
+        const records = this.recordController.GetRecords();
+
+        const values = {
+
+            "record-best-money":
+                this.FormatMoney(records.bestMoney),
+
+            "record-best-correct":
+                `${records.bestCorrectDecisions} / 16`,
+
+            "record-best-streak":
+                `×${records.bestStreak}`,
+
+            "record-best-accuracy":
+                this.FormatPercentage(records.bestAccuracy),
+
+            "record-games-played":
+                records.gamesPlayed,
+
+            "record-games-won":
+                records.gamesWon,
+
+            "record-games-lost":
+                records.gamesLost,
+
+            "record-win-rate":
+                this.FormatPercentage(records.winRate),
+
+            "record-total-inspections":
+                records.totalInspections,
+
+            "record-global-accuracy":
+                this.FormatPercentage(records.globalAccuracy),
+
+            "record-best-rank":
+                records.bestRank
+        };
+
+        Object.entries(values).forEach(([id, value]) => {
+
+            this.SetText(id, value);
+        });
+
+        const resetButton =
+            this.GetElement("reset-records-button");
+
+        if (resetButton) {
+
+            resetButton.disabled =
+                records.gamesPlayed === 0;
+        }
+    }
+
+    // Reset persistent statistics after confirmation.
+
+    ResetPersonalRecords() {
+
+        if (this.isRunning) return;
+
+        const confirmed = window.confirm(
+            "¿Quieres eliminar todos tus récords y estadísticas? " +
+            "Esta acción no se puede deshacer."
+        );
+
+        if (!confirmed) return;
+
+        const saved = this.recordController.ResetRecords();
+
+        this.UpdateRecordsDisplay();
+
+        this.SetText(
+            "records-storage-status",
+            saved
+                ? "Las estadísticas se han reiniciado correctamente."
+                : "No se ha podido guardar el reinicio en el navegador."
+        );
+    }
+
+    // Register the final campaign result only once.
+
+    RegisterCampaignResult(stats, won) {
+
+        if (this.recordRegistered) {
+            return this.recordResult;
+        }
+
+        this.recordResult =
+            this.recordController.RegisterGame(stats, won);
+
+        if (!this.recordResult) return null;
+
+        this.recordRegistered = true;
+
+        this.UpdateRecordsDisplay();
+
+        this.SetText(
+            "records-storage-status",
+            this.recordResult.saved
+                ? "Los resultados se almacenan localmente en este navegador."
+                : "No se han podido guardar los resultados de forma permanente."
+        );
+
+        return this.recordResult;
+    }
+
+    // Render personal record achievements.
+
+    RenderRecordSummary() {
+
+        const result = this.recordResult;
+
+        if (!result) return "";
+
+        const records = result.records;
+
+        return `
+            <div class="summary-section record-summary">
+
+                ${result.newRecord ? `
+
+                    <div class="new-record-header">
+
+                        <span class="new-record-emblem">★</span>
+
+                        <h3>¡NUEVO RÉCORD PERSONAL!</h3>
+
+                        <p>
+                            Has superado tus mejores resultados.
+                        </p>
+
+                    </div>
+
+                    <div class="record-improvements">
+
+                        ${result.improvements.map(item => `
+
+                            <div class="record-improvement">
+
+                                <span>
+                                    ${this.EscapeHTML(item.label)}
+                                </span>
+
+                                <div class="record-comparison">
+
+                                    <strong class="record-previous">
+
+                                        ${this.EscapeHTML(
+                                            this.recordController
+                                                .FormatRecordValue(
+                                                    item.key,
+                                                    item.previousValue
+                                                )
+                                        )}
+
+                                    </strong>
+
+                                    <span>→</span>
+
+                                    <strong class="record-new">
+
+                                        ${this.EscapeHTML(
+                                            this.recordController
+                                                .FormatRecordValue(
+                                                    item.key,
+                                                    item.newValue
+                                                )
+                                        )}
+
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                        `).join("")}
+
+                    </div>
+
+                ` : `
+
+                    <h3>EXPEDIENTE DEL INSPECTOR</h3>
+
+                    <p>
+                        No has superado ningún récord en esta partida.
+                        Sigue mejorando tus resultados.
+                    </p>
+
+                `}
+
+                <div class="record-career-summary">
+
+                    ${this.RenderSummaryRow(
+                        "Partidas jugadas",
+                        records.gamesPlayed
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Partidas superadas",
+                        records.gamesWon
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Porcentaje de victorias",
+                        this.FormatPercentage(records.winRate)
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Mejor racha personal",
+                        `×${records.bestStreak}`
+                    )}
+
+                </div>
+
+                <p class="record-save-status
+                    ${result.saved ? "saved" : "unsaved"}">
+
+                    ${result.saved
+                        ? "✓ ESTADÍSTICAS GUARDADAS"
+                        : "NO SE HAN PODIDO GUARDAR LAS ESTADÍSTICAS"}
+
+                </p>
+
+            </div>
+        `;
+    }
+
+    // Start a new campaign.
 
     async Start() {
+
+        if (this.startButton.disabled || this.isRunning) return;
+
         this.startButton.disabled = true;
 
         try {
-            const products =
+
+            this.products =
                 await this.productController.LoadProducts();
 
-            if (products.length < 8) {
-                throw new Error("Not enough products to start the shift.");
+            if (this.products.length < 16) {
+
+                throw new Error("Not enough products.");
             }
 
+            for (let day = 1; day <= this.totalDays; day++) {
+
+                if (this.GetDayProducts(day).length !== 8) {
+
+                    throw new Error("Invalid product assignment.");
+                }
+            }
+
+            this.StopTimerLoop();
+
             this.player = new Player();
+            this.currentDay = 1;
+            this.totalGameplayTime = 0;
+
+            this.recordRegistered = false;
+            this.recordResult = null;
+
+            this.ResetMission();
+            this.ResetInspection();
 
             this.inspectionController =
                 new InspectionController(this.player);
 
             this.InitializeTools();
 
-            this.shiftController = new ShiftController(
-                products,
-                this.player,
-                this.inspectionController
-            );
-
-            this.shiftController.StartShift();
-            this.isRunning = true;
-
             this.mainMenu.classList.add("hidden");
             this.instructionsScreen.classList.add("hidden");
             this.inspectionScreen.classList.remove("hidden");
 
-            this.ShowCurrentProduct();
+            this.StartDay(1);
 
         } catch (error) {
+
             console.error("Error starting game:", error);
 
             this.ShowMainMenu();
 
             alert(
-                "No se ha podido iniciar la jornada. " +
+                "No se ha podido iniciar la partida. " +
                 "Comprueba los archivos del videojuego."
             );
 
         } finally {
+
             this.startButton.disabled = false;
         }
     }
 
-    // Display the current product.
+    GetDayProducts(day) {
+
+        return (this.dayProducts[day] || [])
+            .map(id => this.products.find(
+                product => product.id === id
+            ))
+            .filter(Boolean);
+    }
+
+    // Start a working day.
+
+    StartDay(day) {
+
+        if (
+            !this.player ||
+            this.isRunning ||
+            day < 1 ||
+            day > this.totalDays
+        ) return;
+
+        const products = this.GetDayProducts(day);
+
+        if (products.length !== 8) {
+
+            throw new Error("Invalid daily product assignment.");
+        }
+
+        this.StopTimerLoop();
+        this.CloseInspectionWindows();
+
+        this.currentDay = day;
+        this.currentProduct = null;
+        this.lastDecisionResult = null;
+
+        // Synchronize active regulations.
+
+        this.inspectionController.SetDay(day);
+        this.ruleBookController.SetDay(day);
+
+        this.timeWarningPlayed = false;
+        this.timeCriticalPlayed = false;
+
+        this.ResetInspection();
+
+        this.dayStartStatistics =
+            this.player.GetStatistics();
+
+        this.shiftController = new ShiftController(
+            products,
+            this.player,
+            this.inspectionController,
+            8
+        );
+
+        this.shiftController.StartShift();
+
+        this.isRunning = true;
+
+        this.timerController.Start();
+
+        this.ShowCurrentProduct();
+        this.StartTimerLoop();
+    }
+
+    // Display the regulation update before day two.
+
+    ShowRegulationNotice() {
+
+        if (
+            !this.player ||
+            this.isRunning ||
+            this.currentDay !== 1 ||
+            !this.shiftController?.HasWon()
+        ) return;
+
+        this.StopTimerLoop();
+
+        const stats = this.player.GetStatistics();
+
+        this.soundController.Play("paper");
+
+        this.inspectionContent.innerHTML = `
+
+            <section class="regulation-notice">
+
+                <div class="regulation-notice-header">
+
+                    <span class="regulation-classification">
+                        COMUNICADO OFICIAL — 002
+                    </span>
+
+                    <h2>NUEVA NORMATIVA</h2>
+
+                    <p>
+                        AGENCIA INTERNACIONAL
+                        DE CONTROL TECNOLÓGICO
+                    </p>
+
+                    <span class="regulation-date">
+                        EN VIGOR DESDE EL DÍA 02
+                    </span>
+
+                </div>
+
+                <div class="regulation-message">
+
+                    <h3>RESTRICCIÓN DE ALMACENAMIENTO USB</h3>
+
+                    <p>
+                        Por motivos de seguridad informática,
+                        queda prohibida la importación de
+                        memorias USB con capacidad superior
+                        a <strong>128 GB</strong>.
+                    </p>
+
+                    <p>
+                        Esta medida será aplicable a partir
+                        de la segunda jornada.
+                    </p>
+
+                </div>
+
+                <div class="regulation-examples">
+
+                    <div class="regulation-example allowed">
+
+                        <strong>128 GB</strong>
+
+                        <span class="regulation-symbol">✓</span>
+
+                        <span>CAPACIDAD AUTORIZADA</span>
+
+                    </div>
+
+                    <div class="regulation-example forbidden">
+
+                        <strong>256 GB</strong>
+
+                        <span class="regulation-symbol">✕</span>
+
+                        <span>CAPACIDAD PROHIBIDA</span>
+
+                    </div>
+
+                </div>
+
+                <p class="regulation-reminder">
+
+                    Las memorias de 128 GB o menos deberán
+                    cumplir igualmente el resto del reglamento.
+                    Consulta la norma 13 durante la jornada.
+
+                </p>
+
+                <div class="regulation-player-status">
+
+                    ${this.RenderSummaryCard(
+                        "SALDO DISPONIBLE",
+                        this.FormatMoney(stats.money)
+                    )}
+
+                    ${this.RenderSummaryCard(
+                        "ERRORES",
+                        `${stats.errors} / ${stats.maxErrors}`
+                    )}
+
+                    ${this.RenderSummaryCard(
+                        "RACHA ACTUAL",
+                        `×${stats.currentStreak}`
+                    )}
+
+                </div>
+
+                <div class="regulation-actions">
+
+                    <button id="start-second-day-button"
+                            class="btn-primary">
+
+                        INICIAR JORNADA 02
+
+                    </button>
+
+                    <p>
+                        El cronómetro comenzará al iniciar
+                        la jornada.
+                    </p>
+
+                </div>
+
+            </section>
+        `;
+
+        this.BindButton(
+            "start-second-day-button",
+            () => this.StartDay(2)
+        );
+
+        this.inspectionScreen.scrollIntoView({
+            behavior: "instant",
+            block: "start"
+        });
+    }
+
+    // Countdown management.
+
+    StartTimerLoop() {
+
+        this.StopTimerLoop();
+
+        if (!this.isRunning) return;
+
+        this.timerInterval = window.setInterval(
+            () => this.UpdateTimer(),
+            100
+        );
+
+        this.UpdateTimer();
+    }
+
+    StopTimerLoop() {
+
+        if (this.timerInterval !== null) {
+
+            window.clearInterval(this.timerInterval);
+            this.timerInterval = null;
+        }
+    }
+
+    GetTimerStatusMessage(status) {
+
+        if (this.pauseController.IsPaused()) return "PAUSA";
+
+        const messages = {
+            normal: "TIEMPO RESTANTE",
+            warning: "TIEMPO REDUCIDO",
+            critical: "TIEMPO CRÍTICO",
+            expired: "TIEMPO AGOTADO"
+        };
+
+        return messages[status] || messages.normal;
+    }
+
+    // Render the game HUD.
+
+    RenderHUD() {
+
+        const stats = this.player.GetStatistics();
+        const progress = this.shiftController.GetProgress();
+        const timer = this.timerController.GetStatistics();
+
+        return `
+            <div class="inspection-header game-hud">
+
+                <div class="hud-item">
+
+                    <span>
+                        DÍA ${String(this.currentDay).padStart(2, "0")}
+                    </span>
+
+                    <strong id="player-inspections">
+                        ${Math.min(progress.current + 1, progress.total)}
+                        / ${progress.total}
+                    </strong>
+
+                </div>
+
+                <div id="shift-timer"
+                     class="hud-item hud-timer ${timer.timeStatus}">
+
+                    <span id="timer-status">
+                        ${this.GetTimerStatusMessage(timer.timeStatus)}
+                    </span>
+
+                    <strong id="timer-value" class="timer-value">
+                        ${timer.formattedRemainingTime}
+                    </strong>
+
+                </div>
+
+                <div class="hud-item">
+
+                    <span>SALDO</span>
+
+                    <strong id="player-money">
+                        ${this.FormatMoney(stats.money)}
+                    </strong>
+
+                </div>
+
+                <div class="hud-item">
+
+                    <span>ERRORES</span>
+
+                    <strong id="player-errors">
+                        ${stats.errors} / ${stats.maxErrors}
+                    </strong>
+
+                </div>
+
+                ${this.RenderStreakHUD(stats)}
+
+            </div>
+        `;
+    }
+
+    RenderStreakHUD(stats) {
+
+        return `
+            <div id="streak-hud"
+                 class="hud-item hud-streak
+                 ${stats.currentStreak > 0 ? "active" : ""}">
+
+                <span>RACHA</span>
+
+                <strong id="player-streak">
+                    ×${stats.currentStreak}
+                </strong>
+
+                <div id="streak-progress"
+                     class="streak-progress">
+
+                    ${this.RenderStreakSegments(stats)}
+
+                </div>
+
+            </div>
+        `;
+    }
+
+    RenderStreakSegments(stats) {
+
+        const progress =
+            stats.currentStreak % stats.streakTarget;
+
+        return Array.from(
+            { length: stats.streakTarget },
+            (_, index) => `
+                <span class="streak-segment
+                    ${index < progress ? "filled" : ""}">
+                </span>
+            `
+        ).join("");
+    }
+
+    // Render the active regulation reminder.
+
+    RenderRegulationReminder() {
+
+        if (!this.ruleBookController.HasNewRegulations()) {
+            return "";
+        }
+
+        return `
+            <div class="active-regulation">
+
+                <span>
+                    NORMATIVA 5.1 — USB: MÁXIMO 128 GB
+                </span>
+
+                <button id="regulation-details-button"
+                        type="button">
+
+                    CONSULTAR
+
+                </button>
+
+            </div>
+        `;
+    }
+
+    // Update the countdown interface.
+
+    UpdateTimer() {
+
+        if (!this.isRunning) return;
+
+        const timer = this.timerController.GetStatistics();
+        const container = this.GetElement("shift-timer");
+
+        if (container) {
+
+            container.classList.remove(
+                "normal", "warning", "critical", "expired"
+            );
+
+            container.classList.add(timer.timeStatus);
+
+            container.classList.toggle(
+                "paused",
+                this.pauseController.IsPaused()
+            );
+        }
+
+        this.SetText("timer-value", timer.formattedRemainingTime);
+
+        this.SetText(
+            "timer-status",
+            this.GetTimerStatusMessage(timer.timeStatus)
+        );
+
+        if (this.pauseController.IsPaused()) {
+
+            this.scannerViewController.StopScanning();
+            this.UpdateDecisionButtons();
+
+            return;
+        }
+
+        if (this.pendingOutcome) {
+
+            if (!this.pendingOutcome.completed && timer.expired) {
+
+                this.HandleTimeout();
+                return;
+            }
+
+            this.UpdateTransition();
+
+            return;
+        }
+
+        if (timer.expired) {
+
+            this.HandleTimeout();
+            return;
+        }
+
+        this.PlayTimerWarnings(timer.remainingSeconds);
+        this.UpdateCharacterImpatience();
+        this.UpdateDecisionButtons();
+    }
+
+    // Update character waiting time.
+
+    UpdateCharacterImpatience() {
+
+        if (!this.CanInteract()) return;
+
+        const elapsedTime =
+            this.timerController.GetElapsedTime();
+
+        const waitingSeconds = Math.max(
+            0,
+            (elapsedTime - this.characterArrivalTime) / 1000
+        );
+
+        this.deskViewController.UpdateCharacterImpatience(
+            waitingSeconds
+        );
+    }
+
+    // Play countdown warnings.
+
+    PlayTimerWarnings(seconds) {
+
+        if (
+            seconds <= 30 &&
+            seconds > 0 &&
+            !this.timeCriticalPlayed
+        ) {
+
+            this.timeCriticalPlayed = true;
+            this.timeWarningPlayed = true;
+
+            this.soundController.Play("timeCritical");
+
+        } else if (
+            seconds <= 60 &&
+            seconds > 30 &&
+            !this.timeWarningPlayed
+        ) {
+
+            this.timeWarningPlayed = true;
+
+            this.soundController.Play("timeWarning");
+        }
+    }
+
+    HandleTimeout() {
+
+        if (!this.isRunning) return;
+
+        if (this.pendingOutcome?.completed) {
+
+            this.ShowShiftSummary();
+            return;
+        }
+
+        if (!this.shiftController.EndByTimeout()) return;
+
+        this.decisionProcessed = true;
+        this.pendingOutcome = null;
+        this.transitionEndTime = null;
+
+        this.ShowShiftSummary();
+    }
+
+    // Validate player interaction.
+
+    CanInteract() {
+
+        return this.isRunning &&
+            this.currentProduct !== null &&
+            !this.decisionProcessed &&
+            !this.pauseController.IsPaused() &&
+            !this.timerController.HasExpired();
+    }
+
+    CreateInspectionCallback(callback) {
+
+        const player = this.player;
+        const product = this.currentProduct;
+
+        return result => {
+
+            if (
+                !this.CanInteract() ||
+                this.player !== player ||
+                this.currentProduct !== product
+            ) return;
+
+            callback(result);
+        };
+    }
+
+    // Check special story encounters.
+
+    IsSpecialEncounter(product) {
+
+        return this.currentDay === 2 &&
+            product?.id === 8 &&
+            !this.bribeOffered;
+    }
+
+    // Display the next product.
 
     ShowCurrentProduct() {
-        const product = this.shiftController.GetCurrentProduct();
-        const progress = this.shiftController.GetProgress();
-        const statistics = this.player.GetStatistics();
+
+        if (!this.isRunning) return;
+        if (this.pauseController.IsPaused()) return;
+
+        if (this.timerController.HasExpired()) {
+
+            this.HandleTimeout();
+            return;
+        }
+
+        const product =
+            this.shiftController.GetCurrentProduct();
 
         if (!product) {
-            this.isRunning = false;
+
             this.ShowShiftSummary();
             return;
         }
 
         this.currentProduct = product;
+
         this.ResetInspection();
 
         this.documentController.StartVerification(product);
-        this.scannerController.StartScan(product);
-        this.visualInspectionController.StartInspection(product);
+
+        this.scannerViewController.Start(
+            product,
+            this.CreateInspectionCallback(
+                result => this.CompleteScannerInspection(result)
+            )
+        );
+
+        const characterId =
+            this.IsSpecialEncounter(product)
+                ? "informant"
+                : null;
+
+        this.deskViewController.Start(
+            product,
+            this.CreateInspectionCallback(
+                result => this.CompleteVisualInspection(result)
+            ),
+            characterId
+        );
 
         this.inspectionContent.innerHTML = `
 
-            <div class="inspection-header">
-                <p>JORNADA DE INSPECCIÓN</p>
+            ${this.RenderHUD()}
 
-                <p>
-                    PRODUCTO ${progress.current + 1}
-                    DE ${progress.total}
-                </p>
+            ${this.RenderRegulationReminder()}
 
-                <button id="open-rule-book-button">
-                    REGLAMENTO DE INSPECCIÓN
-                </button>
+            <div id="decision-feedback">
+
+                ${this.RenderDecisionNotification()}
+
             </div>
 
-            <div class="player-statistics">
-                <div>
-                    <span>SALDO</span>
-                    <strong>${statistics.money} €</strong>
-                </div>
+            ${this.deskViewController.Render()}
 
-                <div>
-                    <span>ERRORES</span>
-                    <strong>
-                        ${statistics.errors} / ${statistics.maxErrors}
-                    </strong>
-                </div>
-
-                <div>
-                    <span>INSPECCIONES</span>
-                    <strong>${statistics.inspectedProducts}</strong>
-                </div>
-            </div>
-
-            <div class="product-document">
-                <span class="document-label">
-                    DOCUMENTO DE MERCANCÍA
-                </span>
-
-                <h3>${this.GetProductTypeName(product.type)}</h3>
-
-                <div class="product-data">
-                    <p>
-                        <strong>Fabricante declarado:</strong>
-                        ${product.declaredManufacturer}
-                    </p>
-
-                    <p>
-                        <strong>Modelo declarado:</strong>
-                        ${product.declaredModel}
-                    </p>
-
-                    <p>
-                        <strong>Número de serie declarado:</strong>
-                        ${product.declaredSerialNumber}
-                    </p>
-
-                    <p>
-                        <strong>Valor declarado:</strong>
-                        ${product.price} €
-                    </p>
-                </div>
-
-                <p class="inspection-warning">
-                    Comprueba la mercancía antes de tomar una decisión.
-                </p>
-            </div>
-
-            <div class="inspection-tools">
-                <h3>HERRAMIENTAS DE INSPECCIÓN</h3>
-
-                <div class="inspection-actions">
-                    <button id="document-button" class="btn-primary">
-                        VERIFICAR DOCUMENTACIÓN
-                    </button>
-
-                    <button id="scanner-button" class="btn-secondary">
-                        ESCANEAR COMPONENTE
-                    </button>
-
-                    <button id="visual-button" class="btn-secondary">
-                        EXAMINAR MERCANCÍA
-                    </button>
-                </div>
-
-                <div id="document-result" class="tool-result">
-                    <p>Documentación pendiente de verificar.</p>
-                </div>
-
-                <div id="scanner-result" class="tool-result">
-                    <p>Escáner pendiente de utilizar.</p>
-                </div>
-
-                <div id="visual-result" class="tool-result">
-                    <p>Inspección visual pendiente.</p>
-                </div>
-            </div>
-
-            <div class="inspection-actions decision-actions">
-                <button id="approve-button"
-                        class="btn-primary" disabled>
-                    APROBAR MERCANCÍA
-                </button>
-
-                <button id="reject-button"
-                        class="btn-secondary" disabled>
-                    RECHAZAR MERCANCÍA
-                </button>
-            </div>
-
-            <p id="decision-warning">
-                Utiliza las tres herramientas para desbloquear las decisiones.
+            <p class="pause-footer">
+                ESC — PAUSAR JORNADA
             </p>
 
             ${this.ruleBookController.Render()}
             ${this.documentViewController.Render()}
-            ${this.scannerViewController.Render()}
-            ${this.visualInspectionViewController.Render()}
 
         `;
 
         this.BindInspectionEvents();
+        this.deskViewController.BindEvents();
+
+        // Open document verification directly.
+
+        this.BindButton("desk-document-button", () => {
+
+            if (!this.CanInteract()) return;
+
+            this.scannerViewController.StopScanning();
+            this.deskViewController.CloseAllPanels();
+
+            if (this.documentVerified) {
+
+                this.documentViewController.Open(
+                    this.currentProduct
+                );
+
+            } else {
+
+                this.VerifyCurrentDocuments();
+            }
+        });
+
+        this.CheckStoryEvent();
+        this.UpdateDecisionButtons();
     }
 
-    // Configure inspection buttons.
+    // Activate the special bribery encounter.
+
+    CheckStoryEvent() {
+
+        if (!this.IsSpecialEncounter(this.currentProduct)) return;
+
+        const offered = this.deskViewController.OfferBribe(
+            300,
+            this.CreateInspectionCallback(
+                amount => this.AcceptBribe(amount)
+            )
+        );
+
+        if (!offered) return;
+
+        this.bribeOffered = true;
+
+        const dialogue = this.secretNoteDiscovered
+            ? "Aurora, inspector. Tal como prometimos. " +
+              "Estos 300 euros son suyos si deja pasar mi mercancía."
+            : "Podríamos llegar a un acuerdo. " +
+              "Le ofrezco 300 euros si deja pasar mi mercancía.";
+
+        this.deskViewController.SetDialogue(dialogue);
+    }
+
+    AcceptBribe(amount) {
+
+        if (!this.CanInteract() || this.bribeAccepted) return;
+
+        if (
+            !this.bribeOffered ||
+            !Number.isFinite(amount) ||
+            amount !== 300
+        ) return;
+
+        if (!this.player.RegisterBribe(amount)) return;
+
+        this.bribeAccepted = true;
+        this.bribeAmount = amount;
+
+        this.UpdatePlayerStatistics();
+
+        console.log("Bribe accepted:", amount);
+    }
+
+    // Render decision feedback and streak rewards.
+
+    RenderDecisionNotification(animate = false) {
+
+        const result = this.lastDecisionResult;
+
+        if (!result) return "";
+
+        const status =
+            result.correct ? "correct" : "incorrect";
+
+        const streakBonus = result.streakBonus || 0;
+
+        const balance =
+            result.reward + streakBonus - result.penalty;
+
+        return `
+            <div class="decision-notification ${status}
+                ${streakBonus > 0 ? "streak-notification" : ""}
+                ${animate ? "notification-enter" : ""}"
+                role="status">
+
+                <div class="notification-header">
+
+                    <strong>
+                        ${result.correct
+                            ? "✓ DECISIÓN CORRECTA"
+                            : "✕ DECISIÓN INCORRECTA"}
+                    </strong>
+
+                    <strong class="notification-amount">
+                        ${this.FormatMoney(balance, true)}
+                    </strong>
+
+                </div>
+
+                <p>${this.EscapeHTML(result.message)}</p>
+
+                ${streakBonus > 0 ? `
+
+                    <div class="streak-bonus-banner">
+
+                        <strong>
+                            ¡RACHA DE ${result.currentStreak} ACIERTOS!
+                        </strong>
+
+                        <span>+${streakBonus} € EXTRA</span>
+
+                    </div>
+
+                ` : ""}
+
+            </div>
+        `;
+    }
+
+    UpdateDecisionNotification() {
+
+        const container = this.GetElement("decision-feedback");
+
+        if (container) {
+
+            container.innerHTML =
+                this.RenderDecisionNotification(true);
+        }
+    }
+
+    // Open the active regulation book.
+
+    OpenRuleBook() {
+
+        if (!this.CanInteract()) return;
+
+        this.scannerViewController.StopScanning();
+        this.ruleBookController.Open();
+    }
+
+    // Configure inspection controls.
 
     BindInspectionEvents() {
-        document.getElementById("open-rule-book-button").onclick =
-            () => this.ruleBookController.Open();
 
-        document.getElementById("close-rule-book-button").onclick =
-            () => this.ruleBookController.Close();
+        this.BindButton(
+            "open-rule-book-button",
+            () => this.OpenRuleBook()
+        );
 
-        document.getElementById("document-button").onclick =
-            () => this.VerifyCurrentDocuments();
+        this.BindButton(
+            "regulation-details-button",
+            () => this.OpenRuleBook()
+        );
 
-        document.getElementById("scanner-button").onclick =
-            () => this.ScanCurrentProduct();
+        this.BindRuleBookEvents();
 
-        document.getElementById("visual-button").onclick =
-            () => this.ExamineCurrentProduct();
+        this.BindButton(
+            "document-button",
+            () => this.VerifyCurrentDocuments()
+        );
 
-        document.getElementById("approve-button").onclick =
-            () => this.ProcessDecision("approve");
+        this.BindButton(
+            "approve-button",
+            () => this.ProcessDecision("approve")
+        );
 
-        document.getElementById("reject-button").onclick =
-            () => this.ProcessDecision("reject");
-    }
-
-    // Open the document verification interface.
-
-    VerifyCurrentDocuments() {
-        if (!this.isRunning || this.documentVerified) return;
-
-        this.documentViewController.Open(
-            this.currentProduct,
-            result => this.CompleteDocumentVerification(result)
+        this.BindButton(
+            "reject-button",
+            () => this.ProcessDecision("reject")
         );
     }
 
-    // Display the document verification report.
+    BindRuleBookEvents() {
+
+        this.BindButton(
+            "close-rule-book-button",
+            () => this.ruleBookController.Close()
+        );
+    }
+
+    // Update the player HUD.
+
+    UpdatePlayerStatistics() {
+
+        if (!this.player || !this.shiftController) return;
+
+        const stats = this.player.GetStatistics();
+        const progress = this.shiftController.GetProgress();
+
+        this.SetText(
+            "player-money",
+            this.FormatMoney(stats.money)
+        );
+
+        this.SetText(
+            "player-errors",
+            `${stats.errors} / ${stats.maxErrors}`
+        );
+
+        const position = this.decisionProcessed
+            ? progress.current
+            : progress.current + 1;
+
+        this.SetText(
+            "player-inspections",
+            `${Math.min(position, progress.total)} / ${progress.total}`
+        );
+
+        this.UpdateStreakHUD(stats);
+    }
+
+    UpdateStreakHUD(stats) {
+
+        this.SetText(
+            "player-streak",
+            `×${stats.currentStreak}`
+        );
+
+        const hud = this.GetElement("streak-hud");
+
+        if (hud) {
+
+            hud.classList.toggle(
+                "active",
+                stats.currentStreak > 0
+            );
+        }
+
+        const progress = this.GetElement("streak-progress");
+
+        if (progress) {
+
+            progress.innerHTML =
+                this.RenderStreakSegments(stats);
+        }
+    }
+
+    // Open document verification.
+
+    VerifyCurrentDocuments() {
+
+        if (!this.CanInteract() || this.documentVerified) return;
+
+        this.scannerViewController.StopScanning();
+
+        this.documentViewController.Open(
+            this.currentProduct,
+            this.CreateInspectionCallback(
+                result => this.CompleteDocumentVerification(result)
+            )
+        );
+    }
+
+    // Display a tool report.
+
+    ShowToolResult(id, title, content) {
+
+        const container = this.GetElement(id);
+
+        if (!container) return;
+
+        container.innerHTML = `
+            <h4>${this.EscapeHTML(title)}</h4>
+            ${content}
+        `;
+
+        container.classList.remove("hidden");
+    }
+
+    // Register document verification.
 
     CompleteDocumentVerification(result) {
-        if (!result || !this.isRunning) return;
+
+        if (
+            !result ||
+            !this.CanInteract() ||
+            this.documentVerified
+        ) return;
 
         this.documentVerified = true;
         this.documentVerificationResult = result;
 
-        const answers = result.playerAnswers;
+        this.player.RegisterDocumentVerification(result);
+        this.soundController.Play("paper");
 
-        const answerText = answer =>
-            answer === "match" ? "COINCIDE" : "DISCREPANCIA";
+        const fields = {
+            manufacturer: "Fabricante",
+            model: "Modelo",
+            serialNumber: "Número de serie"
+        };
 
-        document.getElementById("document-result").innerHTML = `
-            <h4>INFORME DE VERIFICACIÓN DOCUMENTAL</h4>
+        const report = Object.entries(fields)
+            .map(([key, label]) => `
+                <p>
+                    <strong>${label}:</strong>
+                    ${result.playerAnswers[key] === "match"
+                        ? "COINCIDE"
+                        : "DISCREPANCIA"}
+                </p>
+            `).join("");
 
-            <p>
-                <strong>Fabricante:</strong>
-                ${answerText(answers.manufacturer)}
-            </p>
+        this.ShowToolResult(
+            "document-result",
+            "DOCUMENTACIÓN REVISADA",
+            `
+                ${report}
+                <p>
+                    Discrepancias registradas:
+                    ${result.reportedDiscrepancies}
+                </p>
+            `
+        );
 
-            <p>
-                <strong>Modelo:</strong>
-                ${answerText(answers.model)}
-            </p>
+        const button = this.GetElement("document-button");
 
-            <p>
-                <strong>Número de serie:</strong>
-                ${answerText(answers.serialNumber)}
-            </p>
+        if (button) {
 
-            <p>
-                <strong>Campos revisados:</strong>
-                ${result.totalAnswers} / ${result.totalAnswers}
-            </p>
+            button.textContent = "DOCUMENTACIÓN VERIFICADA";
+            button.disabled = true;
+        }
 
-            <p>
-                <strong>Discrepancias registradas:</strong>
-                ${result.reportedDiscrepancies}
-            </p>
-
-            <p>Verificación documental completada por el inspector.</p>
-        `;
-
-        document.getElementById("document-button").disabled = true;
-
+        this.deskViewController.SetDocumentVerified();
         this.UpdateDecisionButtons();
     }
 
-    // Open the interactive scanner.
+    // Register the secret note.
 
-    ScanCurrentProduct() {
-        if (!this.isRunning || this.scannerCompleted) return;
+    RegisterSecretNote() {
 
-        this.scannerViewController.Open(
-            this.currentProduct,
-            result => this.CompleteScannerInspection(result)
-        );
+        if (!this.scannerController.HasDetectedNote()) return;
+        if (this.secretNoteDiscovered) return;
+
+        this.secretNoteDiscovered = true;
+
+        console.log("Operation Aurora: secret note discovered.");
     }
 
-    // Display the diagnostic report.
+    // Register completed manual scanning.
 
     CompleteScannerInspection(result) {
-        if (!result || !this.isRunning) return;
+
+        if (
+            !result ||
+            !this.CanInteract() ||
+            this.scannerCompleted
+        ) return;
 
         this.scannerCompleted = true;
         this.scannerResult = result;
 
-        const tests = result.tests.map(test => `
-            <p>
-                <strong>${test.name}:</strong>
-                ${test.message}
-            </p>
-        `).join("");
+        this.soundController.Play("scanComplete");
 
-        document.getElementById("scanner-result").innerHTML = `
-            <h4>INFORME DE DIAGNÓSTICO ELECTRÓNICO</h4>
+        this.RegisterSecretNote();
 
-            ${tests}
+        const detectedItems = result.detectedItems || [];
 
-            <p>
-                <strong>Pruebas completadas:</strong>
-                ${result.completedTests} / ${result.totalTests}
-            </p>
+        this.ShowToolResult(
+            "scanner-result",
+            "INFORME DE ESCANEO",
+            `
+                <p>
+                    Superficie escaneada:
+                    <strong>${result.percentage}%</strong>
+                </p>
 
-            <p>
-                <strong>Anomalías registradas:</strong>
-                ${result.anomalies}
-            </p>
+                <p>
+                    Material prohibido:
+                    <strong>
+                        ${result.hasContraband
+                            ? "Detectado"
+                            : "No detectado"}
+                    </strong>
+                </p>
 
-            <p>Diagnóstico electrónico completado.</p>
-        `;
+                <p>
+                    Nota secreta:
+                    <strong>
+                        ${result.hasNote
+                            ? "Detectada"
+                            : "No detectada"}
+                    </strong>
+                </p>
 
-        document.getElementById("scanner-button").disabled = true;
+                <p>
+                    Objetos encontrados:
+                    <strong>${detectedItems.length}</strong>
+                </p>
+            `
+        );
 
         this.UpdateDecisionButtons();
     }
 
-    // Open the visual inspection interface.
+    // Register completed visual inspection.
 
-    ExamineCurrentProduct() {
-        if (!this.isRunning || this.visualInspectionCompleted) return;
+    CompleteVisualInspection(result) {
 
         if (
-            this.visualInspectionController.SupportsProduct(
-                this.currentProduct
-            )
-        ) {
-            this.visualInspectionViewController.Open(
-                this.currentProduct,
-                result => this.CompleteVisualInspection(result)
-            );
+            !result ||
+            !this.CanInteract() ||
+            this.visualInspectionCompleted
+        ) return;
+
+        this.visualInspectionCompleted = true;
+        this.visualInspectionResult = result;
+
+        this.soundController.Play("scanComplete");
+
+        this.ShowToolResult(
+            "visual-result",
+            "EXAMEN VISUAL COMPLETADO",
+            `
+                <p>${this.EscapeHTML(result.description)}</p>
+                <p>${this.EscapeHTML(result.clue)}</p>
+            `
+        );
+
+        this.UpdateDecisionButtons();
+    }
+
+    // Validate decision availability.
+
+    CanDecide() {
+
+        return this.CanInteract() &&
+            !document.querySelector("dialog[open]");
+    }
+
+    GetCompletedTools() {
+
+        return Number(this.documentVerified) +
+            Number(this.scannerCompleted) +
+            Number(this.visualInspectionCompleted);
+    }
+
+    UpdateDecisionButtons() {
+
+        const canDecide = this.CanDecide();
+
+        ["approve-button", "reject-button"].forEach(id => {
+
+            const button = this.GetElement(id);
+
+            if (button) button.disabled = !canDecide;
+        });
+    }
+
+    // Process a decision.
+
+    ProcessDecision(decision) {
+
+        if (!this.isRunning) return;
+
+        if (!this.CanDecide()) {
+
+            if (this.timerController.HasExpired()) {
+                this.HandleTimeout();
+            }
 
             return;
         }
 
-        const result =
-            this.visualInspectionController.ExamineProduct(
-                this.currentProduct
-            );
+        if (!["approve", "reject"].includes(decision)) return;
 
-        this.CompleteVisualInspection(result);
-    }
-
-    // Display the visual inspection report.
-
-    CompleteVisualInspection(result) {
-        if (!result || !this.isRunning) return;
-
-        this.visualInspectionCompleted = true;
-
-        document.getElementById("visual-result").innerHTML = `
-            <h4>RESULTADO DEL EXAMEN VISUAL</h4>
-
-            <p><strong>Aspecto del componente:</strong></p>
-            <p>${result.description}</p>
-
-            <p><strong>Observaciones del inspector:</strong></p>
-            <p>${result.clue}</p>
-
-            <p><strong>Inspección visual completada.</strong></p>
-        `;
-
-        document.getElementById("visual-button").disabled = true;
-
-        this.UpdateDecisionButtons();
-    }
-
-    // Check if all required inspections are completed.
-
-    CanDecide() {
-        return (
-            this.isRunning &&
-            this.documentVerified &&
-            this.scannerCompleted &&
-            this.visualInspectionCompleted
-        );
-    }
-
-    // Update the decision buttons.
-
-    UpdateDecisionButtons() {
-        const canDecide = this.CanDecide();
-
-        document.getElementById("approve-button").disabled =
-            !canDecide;
-
-        document.getElementById("reject-button").disabled =
-            !canDecide;
-
-        document.getElementById("decision-warning").textContent =
-            canDecide
-                ? "Inspección completada. Ya puedes tomar una decisión."
-                : "Utiliza las tres herramientas para desbloquear las decisiones.";
-    }
-
-    // Process the player's decision.
-
-    ProcessDecision(decision) {
-        if (!this.CanDecide()) return;
+        this.scannerViewController.StopScanning();
+        this.RegisterSecretNote();
 
         const outcome =
             this.shiftController.ProcessDecision(decision);
 
         if (!outcome) return;
 
+        this.decisionProcessed = true;
+        this.lastDecisionResult = outcome.result;
+
+        if (this.deskViewController.HasOfferedBribe()) {
+
+            this.bribeDecision = decision;
+        }
+
+        this.deskViewController.CloseAllPanels();
+
+        const reaction =
+            this.deskViewController.GetDecisionReaction(decision);
+
+        if (reaction) {
+
+            this.deskViewController.SetDialogue(reaction);
+        }
+
+        this.deskViewController.PlayStampAnimation(decision);
+
+        this.soundController.Play(decision);
+
+        this.soundController.Play(
+            outcome.result.correct
+                ? "correct"
+                : "incorrect"
+        );
+
+        this.UpdatePlayerStatistics();
+        this.UpdateDecisionNotification();
+        this.UpdateDecisionButtons();
+
+        if (outcome.result.streakBonus > 0) {
+
+            this.GetElement("streak-hud")
+                ?.classList.add("streak-achieved");
+        }
+
+        document.querySelectorAll("#customs-workspace button")
+            .forEach(button => button.disabled = true);
+
+        const regulationButton =
+            this.GetElement("regulation-details-button");
+
+        if (regulationButton) {
+            regulationButton.disabled = true;
+        }
+
+        this.pendingOutcome = outcome;
+
+        this.transitionEndTime =
+            this.timerController.GetElapsedTime() +
+            this.transitionDuration;
+    }
+
+    // Advance to the next character.
+
+    UpdateTransition() {
+
+        if (!this.pendingOutcome || !this.isRunning) return;
+        if (this.pauseController.IsPaused()) return;
+
+        if (
+            this.timerController.GetElapsedTime() <
+            this.transitionEndTime
+        ) return;
+
+        const outcome = this.pendingOutcome;
+
+        this.pendingOutcome = null;
+        this.transitionEndTime = null;
+
         if (this.player.HasLost() || outcome.completed) {
-            this.isRunning = false;
+
             this.ShowShiftSummary();
             return;
         }
 
-        this.ShowFeedback(outcome.result);
+        this.CloseInspectionWindows();
+        this.ShowCurrentProduct();
     }
 
-    // Display feedback after a decision.
+    // Formatting utilities.
 
-    ShowFeedback(result) {
-        const documentResult = this.documentVerificationResult;
+    FormatMoney(amount, signed = false) {
 
-        this.inspectionContent.innerHTML = `
-            <div class="panel">
-                <h2>
-                    ${result.correct
-                        ? "DECISIÓN CORRECTA"
-                        : "DECISIÓN INCORRECTA"}
-                </h2>
+        const prefix = signed && amount > 0 ? "+" : "";
 
-                <p>${result.message}</p>
+        return `${prefix}${Number(amount).toLocaleString("es-ES")} €`;
+    }
 
-                ${
-                    documentResult
-                        ? `
-                            <div class="tool-result">
-                                <h4>VERIFICACIÓN DOCUMENTAL</h4>
+    FormatPercentage(value) {
 
-                                <p>
-                                    Comprobaciones acertadas:
-                                    ${documentResult.correctAnswers}
-                                    / ${documentResult.totalAnswers}
-                                </p>
+        return `${Number(value).toLocaleString("es-ES", {
+            maximumFractionDigits: 1
+        })} %`;
+    }
 
-                                <p>
-                                    Discrepancias registradas:
-                                    ${documentResult.reportedDiscrepancies}
-                                </p>
-                            </div>
-                        `
-                        : ""
-                }
+    FormatDuration(milliseconds) {
 
-                <button id="continue-button" class="btn-primary">
-                    CONTINUAR INSPECCIÓN
-                </button>
+        const seconds = Math.floor(milliseconds / 1000);
+
+        return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:` +
+            `${String(seconds % 60).padStart(2, "0")}`;
+    }
+
+    // Summary interface utilities.
+
+    RenderSummaryRow(label, value, className = "") {
+
+        return `
+            <div class="summary-row">
+
+                <span>${label}</span>
+
+                <strong class="${className}">
+                    ${value}
+                </strong>
+
             </div>
         `;
-
-        document.getElementById("continue-button").onclick =
-            () => this.ShowCurrentProduct();
     }
 
-    // Display the final shift summary.
+    RenderSummaryCard(label, value, className = "") {
+
+        return `
+            <div class="summary-stat-card ${className}">
+
+                <span>${label}</span>
+                <strong>${value}</strong>
+
+            </div>
+        `;
+    }
+
+    GetRankClass(rank) {
+
+        const ranks = {
+            "Inspector de élite": "elite",
+            "Inspector experto": "expert",
+            "Inspector competente": "competent",
+            "Inspector en formación": "training",
+            "Inspector deficiente": "deficient"
+        };
+
+        return ranks[rank] || "";
+    }
+
+    GetRankDescription(rank) {
+
+        const descriptions = {
+            "Inspector de élite":
+                "Todas tus decisiones han sido correctas.",
+
+            "Inspector experto":
+                "Excelente capacidad de inspección.",
+
+            "Inspector competente":
+                "Buen rendimiento general.",
+
+            "Inspector en formación":
+                "Debes prestar más atención al reglamento.",
+
+            "Inspector deficiente":
+                "Necesitas mejorar tus procedimientos."
+        };
+
+        return descriptions[rank] ||
+            "No hay suficientes inspecciones para evaluar tu rendimiento.";
+    }
+
+    // Render streak statistics.
+
+    RenderStreakSummary(stats) {
+
+        return `
+            <div class="summary-section streak-summary">
+
+                <h3>RACHAS DE ACIERTOS</h3>
+
+                ${this.RenderSummaryRow(
+                    "Mejor racha acumulada",
+                    `${stats.bestStreak} aciertos`
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Racha actual",
+                    `${stats.currentStreak} aciertos`
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Bonificaciones obtenidas",
+                    stats.streakBonuses
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Ingresos por rachas",
+                    this.FormatMoney(stats.totalStreakRewards, true),
+                    "summary-positive"
+                )}
+
+            </div>
+        `;
+    }
+
+    // Render the secondary mission report.
+
+    RenderMissionSummary() {
+
+        if (!this.secretNoteDiscovered && !this.bribeOffered) {
+            return "";
+        }
+
+        const stats = this.player.GetStatistics();
+
+        const missionStatus = this.bribeOffered
+            ? this.bribeAccepted
+                ? "Soborno aceptado"
+                : "Soborno ignorado"
+            : "Contacto no localizado";
+
+        const decisionNames = {
+            approve: "Mercancía aprobada",
+            reject: "Mercancía rechazada"
+        };
+
+        return `
+            <div class="summary-section">
+
+                <h3>OPERACIÓN AURORA</h3>
+
+                ${this.RenderSummaryRow(
+                    "Nota secreta",
+                    this.secretNoteDiscovered
+                        ? "Encontrada"
+                        : "No encontrada"
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Encuentro especial",
+                    missionStatus
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Dinero recibido",
+                    this.FormatMoney(stats.totalBribeMoney, true)
+                )}
+
+                ${this.RenderSummaryRow(
+                    "Decisión final",
+                    decisionNames[this.bribeDecision] || "Sin decisión"
+                )}
+
+            </div>
+        `;
+    }
+
+    // Display the daily or final campaign report.
 
     ShowShiftSummary() {
-        const statistics = this.player.GetStatistics();
+
+        if (!this.isRunning) return;
+
+        this.RegisterSecretNote();
+
+        this.isRunning = false;
+        this.decisionProcessed = true;
+        this.pendingOutcome = null;
+        this.transitionEndTime = null;
+
+        this.StopTimerLoop();
+        this.timerController.Stop();
+
+        const timer = this.timerController.GetStatistics();
+
+        this.totalGameplayTime += timer.elapsedMilliseconds;
+
+        this.CloseInspectionWindows();
+
+        this.inspectionScreen.querySelectorAll("dialog[open]")
+            .forEach(dialog => dialog.close());
+
+        this.currentProduct = null;
+
+        const stats = this.player.GetStatistics();
+        const progress = this.shiftController.GetProgress();
+
         const won = this.shiftController.HasWon();
-        const documentResult = this.documentVerificationResult;
+        const endReason = this.shiftController.GetEndReason();
+
+        const campaignCompleted =
+            won && this.currentDay === this.totalDays;
+
+        const canContinue =
+            won && this.currentDay < this.totalDays;
+
+        const finalReport = !canContinue;
+
+        // Register records only when the campaign ends.
+
+        if (finalReport) {
+
+            this.RegisterCampaignResult(
+                stats,
+                campaignCompleted
+            );
+        }
+
+        const profitClass = stats.profit >= 0
+            ? "summary-positive"
+            : "summary-negative";
+
+        this.soundController.Play(
+            endReason === "timeout"
+                ? "timeExpired"
+                : won ? "victory" : "defeat"
+        );
+
+        const dailyCorrect =
+            stats.correctDecisions -
+            this.dayStartStatistics.correctDecisions;
+
+        const dailyIncorrect =
+            stats.incorrectDecisions -
+            this.dayStartStatistics.incorrectDecisions;
+
+        const title = finalReport
+            ? "INFORME FINAL DE PARTIDA"
+            : `INFORME DE JORNADA — DÍA ${this.currentDay}`;
+
+        const status = campaignCompleted
+            ? "PARTIDA SUPERADA"
+            : won
+                ? "JORNADA SUPERADA"
+                : "PARTIDA NO SUPERADA";
 
         this.inspectionContent.innerHTML = `
+
             <div class="shift-summary">
-                <h2>
-                    ${won
-                        ? "JORNADA COMPLETADA"
-                        : "JORNADA FINALIZADA"}
-                </h2>
 
-                <p>
-                    ${won
-                        ? "¡Enhorabuena! Has superado la jornada de inspección."
-                        : "No has conseguido superar la jornada. Debes mejorar tus decisiones."}
-                </p>
+                <div class="summary-header">
 
-                <div class="player-statistics">
-                    <div>
-                        <span>SALDO FINAL</span>
-                        <strong>${statistics.money} €</strong>
+                    <span>CONTROL TECNOLÓGICO</span>
+
+                    <h2>${title}</h2>
+
+                    <div class="summary-status ${won
+                        ? "victory"
+                        : "defeat"}">
+
+                        ${status}
+
                     </div>
 
-                    <div>
-                        <span>ERRORES</span>
-                        <strong>${statistics.errors}</strong>
-                    </div>
+                    <p>
+                        ${this.EscapeHTML(
+                            this.shiftController.GetEndReasonMessage()
+                        )}
+                    </p>
 
-                    <div>
-                        <span>INSPECCIONES</span>
-                        <strong>${statistics.inspectedProducts}</strong>
-                    </div>
+                    ${canContinue ? `
+                        <p>
+                            Tu saldo, tus errores y tu racha de
+                            aciertos se conservarán durante
+                            la siguiente jornada.
+                        </p>
+
+                        <div class="summary-regulation-alert">
+
+                            NUEVO COMUNICADO OFICIAL DISPONIBLE
+
+                        </div>
+                    ` : ""}
+
                 </div>
 
-                ${
-                    documentResult
-                        ? `
-                            <div class="tool-result">
-                                <h4>ÚLTIMA VERIFICACIÓN DOCUMENTAL</h4>
+                <div class="summary-statistics">
 
-                                <p>
-                                    Comprobaciones acertadas:
-                                    ${documentResult.correctAnswers}
-                                    / ${documentResult.totalAnswers}
-                                </p>
-                            </div>
-                        `
-                        : ""
-                }
+                    ${this.RenderSummaryCard(
+                        "SALDO ACTUAL",
+                        this.FormatMoney(stats.money)
+                    )}
 
-                <button id="menu-button" class="btn-primary">
-                    VOLVER AL MENÚ
-                </button>
+                    ${this.RenderSummaryCard(
+                        "MERCANCÍAS",
+                        finalReport
+                            ? `${stats.inspectedProducts} / 16`
+                            : `${progress.processed} / ${progress.total}`
+                    )}
+
+                    ${this.RenderSummaryCard(
+                        "ACIERTOS",
+                        finalReport
+                            ? stats.correctDecisions
+                            : dailyCorrect,
+                        "correct"
+                    )}
+
+                    ${this.RenderSummaryCard(
+                        "ERRORES",
+                        finalReport
+                            ? stats.incorrectDecisions
+                            : dailyIncorrect,
+                        "incorrect"
+                    )}
+
+                </div>
+
+                ${finalReport ? this.RenderRecordSummary() : ""}
+
+                <div class="summary-section">
+
+                    <h3>PRECISIÓN DEL INSPECTOR</h3>
+
+                    <div class="summary-accuracy-header">
+
+                        <span>PORCENTAJE DE ACIERTOS ACUMULADO</span>
+
+                        <strong>
+                            ${this.FormatPercentage(stats.accuracy)}
+                        </strong>
+
+                    </div>
+
+                    <div class="summary-accuracy-bar">
+
+                        <div class="summary-accuracy-fill"
+                             style="width: ${stats.accuracy}%">
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="summary-section">
+
+                    <h3>BALANCE ECONÓMICO</h3>
+
+                    ${this.RenderSummaryRow(
+                        "Saldo inicial",
+                        this.FormatMoney(stats.initialMoney)
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Recompensas por inspección",
+                        this.FormatMoney(stats.totalRewards, true),
+                        "summary-positive"
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Bonificaciones por rachas",
+                        this.FormatMoney(stats.totalStreakRewards, true),
+                        "summary-positive"
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Penalizaciones",
+                        this.FormatMoney(-stats.totalPenalties),
+                        "summary-negative"
+                    )}
+
+                    ${stats.acceptedBribes > 0
+                        ? this.RenderSummaryRow(
+                            "Sobornos",
+                            this.FormatMoney(stats.totalBribeMoney, true),
+                            "summary-positive"
+                        )
+                        : ""}
+
+                    ${this.RenderSummaryRow(
+                        "Beneficio neto",
+                        this.FormatMoney(stats.profit, true),
+                        profitClass
+                    )}
+
+                </div>
+
+                ${this.RenderStreakSummary(stats)}
+
+                <div class="summary-section">
+
+                    <h3>RENDIMIENTO PROFESIONAL</h3>
+
+                    ${this.RenderSummaryRow(
+                        "Mercancías aprobadas",
+                        stats.approvedProducts
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Mercancías rechazadas",
+                        stats.rejectedProducts
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Mercancías pendientes",
+                        finalReport
+                            ? 16 - stats.inspectedProducts
+                            : progress.pending
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Precisión documental",
+                        stats.totalDocumentAnswers > 0
+                            ? this.FormatPercentage(stats.documentAccuracy)
+                            : "Sin comprobar"
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Errores acumulados",
+                        `${stats.errors} / ${stats.maxErrors}`
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Normativa aplicada",
+                        this.ruleBookController.GetVersion()
+                    )}
+
+                    ${this.RenderSummaryRow(
+                        "Tiempo restante de la jornada",
+                        timer.formattedRemainingTime
+                    )}
+
+                    <div class="summary-duration">
+
+                        <span>TIEMPO TOTAL DE PARTIDA</span>
+
+                        <strong>
+                            ${this.FormatDuration(this.totalGameplayTime)}
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                ${finalReport ? this.RenderMissionSummary() : ""}
+
+                <div class="summary-rank ${this.GetRankClass(stats.rank)}">
+
+                    <span class="summary-rank-label">
+                        CALIFICACIÓN PROFESIONAL
+                    </span>
+
+                    <h3>${this.EscapeHTML(stats.rank)}</h3>
+
+                    <p>${this.GetRankDescription(stats.rank)}</p>
+
+                </div>
+
+                ${this.RenderDecisionNotification()}
+
+                <div class="summary-actions">
+
+                    <button id="new-shift-button"
+                            class="btn-primary">
+
+                        ${canContinue
+                            ? "LEER COMUNICADO OFICIAL"
+                            : "NUEVA PARTIDA"}
+
+                    </button>
+
+                    <button id="menu-button"
+                            class="btn-secondary">
+
+                        VOLVER AL MENÚ
+
+                    </button>
+
+                </div>
+
             </div>
         `;
 
-        document.getElementById("menu-button").onclick =
-            () => this.ShowMainMenu();
+        this.BindButton("new-shift-button", () => {
+
+            if (canContinue) {
+
+                this.ShowRegulationNotice();
+
+            } else {
+
+                this.ShowMainMenu();
+                this.Start();
+            }
+        });
+
+        this.BindButton(
+            "menu-button",
+            () => this.ShowMainMenu()
+        );
+
+        console.log("Campaign statistics:", stats);
+
+        console.log(
+            "Total gameplay time:",
+            this.FormatDuration(this.totalGameplayTime)
+        );
+
+        console.log(
+            "Minimum gameplay duration reached:",
+            this.totalGameplayTime >= 180000
+        );
+
+        console.log(
+            "Secret note discovered:",
+            this.secretNoteDiscovered
+        );
+
+        console.log("Accepted bribes:", stats.acceptedBribes);
+        console.log("Best streak:", stats.bestStreak);
+        console.log("Streak rewards:", stats.totalStreakRewards);
+
+        if (finalReport) {
+
+            console.log(
+                "Personal records:",
+                this.recordController.GetRecords()
+            );
+        }
+
+        this.inspectionScreen.scrollIntoView({
+            behavior: "instant",
+            block: "start"
+        });
     }
 
-    // Translate product types into Spanish.
+    // Translate product types.
 
     GetProductTypeName(type) {
-        const productTypes = {
+
+        const types = {
             "Graphics Card": "Tarjeta gráfica",
             "Motherboard": "Placa base",
             "USB Drive": "Memoria USB",
             "Router": "Router"
         };
 
-        return productTypes[type] || type;
+        return types[type] || type;
     }
 
-    // Display the instructions screen.
+    // Main menu and window management.
 
     ShowInstructions() {
+
         this.mainMenu.classList.add("hidden");
         this.instructionsScreen.classList.remove("hidden");
         this.inspectionScreen.classList.add("hidden");
-    }
 
-    // Close all interactive inspection windows.
+        this.instructionsScreen.scrollIntoView({
+            behavior: "instant",
+            block: "start"
+        });
+    }
 
     CloseInspectionWindows() {
-        this.documentViewController.Close();
-        this.scannerViewController.Close();
-        this.visualInspectionViewController.Close();
 
-        const ruleBook = document.getElementById("rule-book");
-
-        if (ruleBook?.open) {
-            ruleBook.close();
-        }
+        this.scannerViewController?.Close();
+        this.deskViewController?.Reset();
+        this.documentViewController?.Close();
+        this.ruleBookController.Close();
+        this.pauseController.Resume();
     }
 
-    // Return to the main menu.
-
     ShowMainMenu() {
-        this.CloseInspectionWindows();
 
         this.isRunning = false;
+
+        this.StopTimerLoop();
+
+        if (this.timerController.isRunning) {
+
+            this.timerController.Stop();
+        }
+
+        this.CloseInspectionWindows();
+
+        this.currentProduct = null;
+        this.lastDecisionResult = null;
+
+        this.timeWarningPlayed = false;
+        this.timeCriticalPlayed = false;
+
+        this.currentDay = 1;
+        this.totalGameplayTime = 0;
+
+        this.ruleBookController.SetDay(1);
+        this.inspectionController?.SetDay(1);
+
+        this.ResetMission();
+        this.ResetInspection();
 
         this.instructionsScreen.classList.add("hidden");
         this.inspectionScreen.classList.add("hidden");
         this.mainMenu.classList.remove("hidden");
+
+        this.UpdateRecordsDisplay();
+
+        this.mainMenu.scrollIntoView({
+            behavior: "instant",
+            block: "start"
+        });
     }
 
 }

@@ -1,416 +1,559 @@
 
 export default class ScannerViewController {
 
-    constructor(scannerController) {
+    constructor(
+        scannerController,
+        soundController = null,
+        canInteract = () => true,
+        isPaused = () => false
+    ) {
         this.controller = scannerController;
-        this.modal = null;
+        this.soundController = soundController;
+        this.canInteract = canInteract;
+        this.isPaused = isPaused;
+
+        this.currentProduct = null;
         this.onComplete = null;
-        this.activeTest = null;
-        this.animationFrame = null;
+
+        this.reportCompleted = false;
+        this.scanning = false;
+        this.previousPosition = null;
+    }
+
+    // Prepare the scanner for a new product.
+
+    Start(product, onComplete = null) {
+        this.Close();
+
+        this.currentProduct = product;
+        this.onComplete = onComplete;
+
+        this.controller.StartScan(product);
     }
 
     // Generate the scanner interface.
 
     Render() {
         return `
-            <dialog id="scanner-modal" class="scanner-modal">
+            <section class="manual-scanner">
 
-                <div class="scanner-modal-header">
-                    <h2>ESCÁNER DE COMPONENTES</h2>
+                <div class="manual-scanner-header">
 
-                    <div class="scanner-system-status">
-                        <span class="scanner-status-light"></span>
-                        SISTEMA OPERATIVO
-                    </div>
-                </div>
+                    <span>ESCÁNER DE CONTRABANDO</span>
 
-                <p class="scanner-modal-instructions">
-                    Ejecuta las tres pruebas de diagnóstico
-                    y analiza los resultados obtenidos.
-                </p>
-
-                <div id="scanner-monitor" class="scanner-monitor">
-
-                    <span class="scanner-monitor-label">
-                        ANÁLISIS DE HARDWARE
-                    </span>
-
-                    <img id="scanner-product-image"
-                         class="scanner-product-image"
-                         alt="Componente analizado"
-                         draggable="false">
-
-                    <div class="diagnostic-scan-line"></div>
-
-                    <span id="scanner-monitor-mode"
-                          class="scanner-monitor-mode">
-                        MODO: ESPERA
+                    <span id="scanner-system-indicator">
+                        ● ACTIVO
                     </span>
 
                 </div>
 
-                <div class="scanner-test-progress-container">
+                <div class="manual-scanner-monitor">
 
-                    <div class="scanner-test-progress-label">
-                        <span id="scanner-current-test">
-                            PRUEBA PENDIENTE
-                        </span>
+                    <div
+                        id="scanner-surface"
+                        class="scanner-surface">
 
-                        <span id="scanner-test-percentage">0%</span>
-                    </div>
+                        <img
+                            id="scanner-product-image"
+                            class="manual-scanner-image"
+                            alt="Mercancía escaneada"
+                            draggable="false">
 
-                    <div class="scanner-test-progress-bar">
-                        <div id="scanner-test-progress-fill"
-                             class="scanner-test-progress-fill">
+                        <div
+                            id="scanner-grid"
+                            class="scanner-grid">
+
+                            ${this.RenderGrid()}
+
                         </div>
+
+                        <div
+                            id="scanner-hidden-items"
+                            class="scanner-hidden-items">
+                        </div>
+
+                        <div
+                            id="scanner-beam"
+                            class="scanner-beam hidden">
+                        </div>
+
                     </div>
 
                 </div>
 
-                <div class="scanner-tests-panel">
-                    <h3>PRUEBAS DE DIAGNÓSTICO</h3>
-                    <div id="scanner-tests-list"></div>
-                </div>
+                <p id="scanner-message"
+                   class="scanner-message"
+                   aria-live="polite">
 
-                <div id="scanner-console" class="scanner-console"
-                     aria-live="polite">
+                    Desplaza el ratón sobre la mercancía.
 
-                    <h3>CONSOLA DE DIAGNÓSTICO</h3>
-                    <div id="scanner-console-logs"></div>
-
-                </div>
+                </p>
 
                 <div class="scanner-overall-progress">
 
                     <div class="scanner-overall-label">
-                        <span>PROGRESO TOTAL DEL DIAGNÓSTICO</span>
-                        <span id="scanner-overall-counter">0 / 3</span>
+
+                        <span>SUPERFICIE ESCANEADA</span>
+
+                        <span id="scanner-overall-counter">
+                            0 %
+                        </span>
+
                     </div>
 
-                    <div class="scanner-overall-bar">
-                        <div id="scanner-overall-fill"
-                             class="scanner-overall-fill">
+                    <div
+                        id="scanner-progress-bar"
+                        class="scanner-overall-bar"
+                        role="progressbar"
+                        aria-label="Superficie escaneada"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="0">
+
+                        <div
+                            id="scanner-overall-fill"
+                            class="scanner-overall-fill">
                         </div>
+
                     </div>
 
                 </div>
 
-                <div class="scanner-modal-actions">
-
-                    <button id="close-scanner-button">
-                        VOLVER
-                    </button>
-
-                    <button id="complete-scanner-button" disabled>
-                        FINALIZAR DIAGNÓSTICO
-                    </button>
-
+                <div
+                    id="scanner-detections"
+                    class="scanner-detections hidden">
                 </div>
 
-            </dialog>
+                <div
+                    id="scanner-result"
+                    class="tool-result hidden">
+                </div>
+
+            </section>
         `;
     }
 
-    // Open the scanner window.
+    // Generate the scanner grid.
 
-    Open(product, onComplete) {
-        this.modal = document.getElementById("scanner-modal");
+    RenderGrid() {
+        const total =
+            this.controller.columns *
+            this.controller.rows;
 
-        if (!this.modal || this.modal.open) return;
-
-        this.onComplete = onComplete;
-
-        if (this.controller.currentProduct !== product) {
-            this.controller.StartScan(product);
-        }
-
-        const image = document.getElementById("scanner-product-image");
-        const imagePath = this.controller.GetProductImage();
-
-        image.hidden = !imagePath;
-
-        if (imagePath) {
-            image.src = imagePath;
-        } else {
-            image.removeAttribute("src");
-        }
-
-        this.RenderTests();
-        this.RestoreLogs();
-        this.BindEvents();
-        this.UpdateProgress();
-        this.SetTestProgress(0);
-
-        document.getElementById("scanner-current-test").textContent =
-            "SELECCIONA UNA PRUEBA";
-
-        this.modal.showModal();
+        return Array.from(
+            { length: total },
+            (_, index) => `
+                <div
+                    class="scanner-cell"
+                    data-cell="${index}">
+                </div>
+            `
+        ).join("");
     }
 
-    // Configure scanner events.
+    // Configure the scanner events.
 
     BindEvents() {
-        document.getElementById("close-scanner-button").onclick =
-            () => this.Close();
+        const surface =
+            document.getElementById("scanner-surface");
 
-        document.getElementById("complete-scanner-button").onclick =
-            () => this.CompleteScan();
+        const image =
+            document.getElementById("scanner-product-image");
 
-        this.modal.oncancel = event => {
-            if (this.activeTest !== null) {
-                event.preventDefault();
-            }
-        };
-    }
+        if (!surface || !image) return;
 
-    // Display available diagnostic tests.
+        this.controller.LoadProductImage(image);
 
-    RenderTests() {
-        const container = document.getElementById("scanner-tests-list");
+        surface.onpointermove = event =>
+            this.HandlePointerMove(event);
 
-        container.innerHTML = this.controller.GetTests().map(test => {
-            const completed = this.controller.IsTestCompleted(test.id);
-            const running = this.activeTest === test.id;
+        surface.onpointerleave = () =>
+            this.StopScanning();
 
-            const status = completed
-                ? "COMPLETADO"
-                : running
-                    ? "ANALIZANDO..."
-                    : "EJECUTAR";
+        surface.onpointercancel = () =>
+            this.StopScanning();
 
-            return `
-                <div class="scanner-test-row">
-
-                    <div class="scanner-test-information">
-                        <h4>${test.name}</h4>
-                        <p>${test.description}</p>
-                    </div>
-
-                    <button
-                        class="scanner-test-button
-                        ${completed ? "completed" : ""}
-                        ${running ? "running" : ""}"
-
-                        data-test="${test.id}"
-
-                        ${completed || this.activeTest !== null
-                            ? "disabled"
-                            : ""}>
-
-                        ${status}
-
-                    </button>
-
-                </div>
-            `;
-        }).join("");
-
-        container.querySelectorAll(".scanner-test-button")
-            .forEach(button => {
-                button.onclick = () => {
-                    this.RunTest(button.dataset.test);
-                };
-            });
-    }
-
-    // Start an animated diagnostic test.
-
-    RunTest(testId) {
-        if (this.activeTest !== null) return;
-        if (this.controller.IsTestCompleted(testId)) return;
-
-        const test = this.controller.GetTest(testId);
-
-        if (!test || !this.modal?.open) return;
-
-        this.activeTest = testId;
-
-        this.RenderTests();
+        this.RestoreScannedCells();
+        this.RenderDetectedItems();
         this.UpdateProgress();
-        this.SetTestProgress(0);
-
-        document.getElementById("scanner-monitor")
-            .classList.add("scanning");
-
-        document.getElementById("scanner-monitor-mode").textContent =
-            "MODO: ANALIZANDO";
-
-        document.getElementById("scanner-current-test").textContent =
-            test.name.toUpperCase();
-
-        this.AddLog(
-            `Iniciando ${test.name.toLowerCase()}...`,
-            "system"
-        );
-
-        const startTime = performance.now();
-
-        const animate = currentTime => {
-            const elapsed = currentTime - startTime;
-
-            const percentage = Math.min(
-                elapsed / test.duration * 100,
-                100
-            );
-
-            this.SetTestProgress(percentage);
-
-            if (percentage < 100) {
-                this.animationFrame = requestAnimationFrame(animate);
-            } else {
-                this.animationFrame = null;
-                this.FinishTest(testId);
-            }
-        };
-
-        this.animationFrame = requestAnimationFrame(animate);
     }
 
-    // Finish the current diagnostic test.
+    // Convert mouse coordinates into percentages.
 
-    FinishTest(testId) {
-        try {
-            const result = this.controller.RunTest(testId);
+    GetPointerPosition(event) {
+        const image =
+            document.getElementById("scanner-product-image");
 
-            if (result) {
-                this.AddLog(result.message, result.status);
+        if (!image || !image.complete || !image.naturalWidth) {
+            return null;
+        }
 
-                document.getElementById("scanner-current-test")
-                    .textContent = "PRUEBA COMPLETADA";
+        const rect =
+            image.getBoundingClientRect();
 
-                this.SetTestProgress(100);
+        if (!rect.width || !rect.height) {
+            return null;
+        }
+
+        const x =
+            (event.clientX - rect.left) / rect.width * 100;
+
+        const y =
+            (event.clientY - rect.top) / rect.height * 100;
+
+        if (
+            x < 0 || x > 100 ||
+            y < 0 || y > 100
+        ) {
+            return null;
+        }
+
+        return { x, y };
+    }
+
+    // Scan the surface while the mouse moves.
+
+    HandlePointerMove(event) {
+        if (
+            !this.currentProduct ||
+            !this.canInteract() ||
+            this.isPaused() ||
+            document.querySelector("dialog[open]")
+        ) {
+            this.StopScanning();
+            return;
+        }
+
+        if (this.controller.IsCompleted()) {
+            this.StopScanning();
+            return;
+        }
+
+        const position =
+            this.GetPointerPosition(event);
+
+        if (!position) {
+            this.StopScanning();
+            return;
+        }
+
+        if (!this.scanning) {
+            this.scanning = true;
+            this.soundController?.Play("scanner");
+        }
+
+        this.UpdateBeam(position.x);
+
+        const previous =
+            this.previousPosition;
+
+        // Fill small gaps between mouse movement events.
+
+        if (previous) {
+
+            const dx = position.x - previous.x;
+            const dy = position.y - previous.y;
+
+            const distance =
+                Math.hypot(dx, dy);
+
+            if (distance <= 30) {
+
+                const steps =
+                    Math.max(1, Math.ceil(distance / 3));
+
+                for (let i = 1; i <= steps; i++) {
+
+                    this.ScanAtPosition(
+                        previous.x + dx * i / steps,
+                        previous.y + dy * i / steps
+                    );
+                }
+
             } else {
-                this.AddLog("No se ha podido completar la prueba.", "warning");
-                this.SetTestProgress(0);
+
+                this.ScanAtPosition(
+                    position.x,
+                    position.y
+                );
             }
-        } catch (error) {
-            console.error("Diagnostic error:", error);
 
-            this.AddLog("Error durante el diagnóstico.", "warning");
-            this.SetTestProgress(0);
+        } else {
 
-            document.getElementById("scanner-current-test")
-                .textContent = "ERROR DE DIAGNÓSTICO";
-        } finally {
-            this.activeTest = null;
+            this.ScanAtPosition(
+                position.x,
+                position.y
+            );
+        }
 
-            document.getElementById("scanner-monitor")
-                .classList.remove("scanning");
-
-            document.getElementById("scanner-monitor-mode").textContent =
-                this.controller.IsCompleted()
-                    ? "MODO: COMPLETADO"
-                    : "MODO: ESPERA";
-
-            this.RenderTests();
-            this.UpdateProgress();
+        if (this.controller.IsCompleted()) {
+            this.StopScanning();
+        } else {
+            this.previousPosition = position;
         }
     }
 
-    // Update the individual test progress.
+    // Scan an individual position.
 
-    SetTestProgress(percentage) {
-        document.getElementById("scanner-test-progress-fill")
-            .style.width = `${percentage}%`;
+    ScanAtPosition(x, y) {
+        if (this.controller.IsCompleted()) return;
 
-        document.getElementById("scanner-test-percentage")
-            .textContent = `${Math.round(percentage)}%`;
-    }
-
-    // Update the overall diagnostic progress.
-
-    UpdateProgress() {
-        const progress = this.controller.GetProgress();
-        const running = this.activeTest !== null;
-
-        document.getElementById("scanner-overall-counter")
-            .textContent = `${progress.completed} / ${progress.total}`;
-
-        document.getElementById("scanner-overall-fill")
-            .style.width = `${progress.percentage}%`;
-
-        document.getElementById("complete-scanner-button")
-            .disabled = running || !this.controller.IsCompleted();
-
-        document.getElementById("close-scanner-button")
-            .disabled = running;
-    }
-
-    // Add a message to the diagnostic console.
-
-    AddLog(message, status = "system") {
-        const prefixes = {
-            normal: "[OK]",
-            warning: "[!]",
-            system: "[SISTEMA]"
-        };
-
-        const log = document.createElement("p");
-
-        log.className = `scanner-log ${status}`;
-        log.textContent = `${prefixes[status] || "[INFO]"} ${message}`;
-
-        document.getElementById("scanner-console-logs")
-            .appendChild(log);
-
-        const consolePanel = document.getElementById("scanner-console");
-
-        consolePanel.scrollTop = consolePanel.scrollHeight;
-    }
-
-    // Restore previous results when reopening the scanner.
-
-    RestoreLogs() {
-        document.getElementById("scanner-console-logs")
-            .replaceChildren();
-
-        this.AddLog("Componente identificado.");
-        this.AddLog("Sistema preparado para el diagnóstico.");
-
-        this.controller.GetCompletedTests().forEach(test => {
-            this.AddLog(test.message, test.status);
-        });
-
-        document.getElementById("scanner-monitor-mode").textContent =
-            this.controller.IsCompleted()
-                ? "MODO: COMPLETADO"
-                : "MODO: ESPERA";
-    }
-
-    // Complete the diagnostic and return the final report.
-
-    CompleteScan() {
-        if (this.activeTest !== null) return;
-
-        const result = this.controller.CompleteScan();
+        const result =
+            this.controller.ScanPosition(x, y);
 
         if (!result) return;
 
-        this.Close();
+        if (result.isNewCell) {
 
-        if (typeof this.onComplete === "function") {
-            this.onComplete(result);
+            this.MarkCell(result.cell);
+            this.UpdateProgress();
+        }
+
+        if (result.newItems.length > 0) {
+
+            this.RenderDetectedItems();
+
+            if (!result.completed) {
+                this.soundController?.Play("scanComplete");
+            }
+        }
+
+        if (result.completed) {
+            this.CompleteScan();
         }
     }
 
-    // Close the scanner and cancel pending animations.
+    // Move the scanner beam.
+
+    UpdateBeam(x) {
+        const beam =
+            document.getElementById("scanner-beam");
+
+        if (!beam) return;
+
+        beam.style.left = `${x}%`;
+        beam.classList.remove("hidden");
+    }
+
+    // Mark an examined cell.
+
+    MarkCell(cellIndex) {
+        const cell = document.querySelector(
+            `#scanner-grid [data-cell="${cellIndex}"]`
+        );
+
+        cell?.classList.add("scanned");
+    }
+
+    // Restore previously scanned cells.
+
+    RestoreScannedCells() {
+        this.controller.GetScannedCells()
+            .forEach(cell => this.MarkCell(cell));
+    }
+
+    // Display hidden content on the product.
+
+    RenderDetectedItems() {
+        const markers =
+            document.getElementById("scanner-hidden-items");
+
+        const detections =
+            document.getElementById("scanner-detections");
+
+        if (!markers || !detections) return;
+
+        const items =
+            this.controller.GetDetectedItems();
+
+        markers.replaceChildren();
+        detections.replaceChildren();
+
+        detections.classList.toggle(
+            "hidden",
+            items.length === 0
+        );
+
+        items.forEach(item => {
+
+            const marker =
+                document.createElement("div");
+
+            marker.className =
+                `scanner-marker ${item.type}`;
+
+            marker.style.left = `${item.x}%`;
+            marker.style.top = `${item.y}%`;
+
+            marker.textContent =
+                item.type === "note" ? "▤" : "!";
+
+            markers.appendChild(marker);
+
+            const information =
+                document.createElement("div");
+
+            information.className =
+                `scanner-detection ${item.type}`;
+
+            const title =
+                document.createElement("strong");
+
+            title.textContent =
+                item.name ||
+                (item.type === "note"
+                    ? "Nota secreta"
+                    : "Material prohibido");
+
+            const description =
+                document.createElement("p");
+
+            description.textContent =
+                item.description || "";
+
+            information.append(title, description);
+
+            detections.appendChild(information);
+        });
+
+        if (items.length > 0) {
+
+            this.SetMessage(
+                "¡Contenido oculto detectado!",
+                true
+            );
+        }
+    }
+
+    // Update the scanner progress.
+
+    UpdateProgress() {
+        const progress =
+            this.controller.GetProgress();
+
+        const counter =
+            document.getElementById("scanner-overall-counter");
+
+        const fill =
+            document.getElementById("scanner-overall-fill");
+
+        const bar =
+            document.getElementById("scanner-progress-bar");
+
+        if (counter) {
+            counter.textContent = `${progress.percentage} %`;
+        }
+
+        if (fill) {
+            fill.style.width = `${progress.percentage}%`;
+        }
+
+        if (bar) {
+            bar.setAttribute(
+                "aria-valuenow",
+                String(progress.percentage)
+            );
+        }
+    }
+
+    // Display a scanner status message.
+
+    SetMessage(message, warning = false) {
+        const element =
+            document.getElementById("scanner-message");
+
+        if (!element) return;
+
+        element.textContent = message;
+
+        element.classList.toggle(
+            "warning",
+            warning
+        );
+    }
+
+    // Complete the scan automatically.
+
+    CompleteScan() {
+        if (
+            this.reportCompleted ||
+            !this.canInteract()
+        ) {
+            return;
+        }
+
+        const result =
+            this.controller.CompleteScan();
+
+        if (!result) return;
+
+        this.reportCompleted = true;
+
+        this.StopScanning();
+
+        this.SetMessage(
+            result.message,
+            result.anomalies > 0
+        );
+
+        const indicator =
+            document.getElementById("scanner-system-indicator");
+
+        if (indicator) {
+            indicator.textContent = "● COMPLETADO";
+        }
+
+        if (typeof this.onComplete === "function") {
+
+            this.onComplete(result);
+
+        } else {
+
+            this.soundController?.Play("scanComplete");
+        }
+    }
+
+    // Hide the scanner beam without losing progress.
+
+    StopScanning() {
+        this.scanning = false;
+        this.previousPosition = null;
+
+        const beam =
+            document.getElementById("scanner-beam");
+
+        beam?.classList.add("hidden");
+    }
+
+    // Return the current scanner activity.
+
+    IsRunning() {
+        return this.scanning;
+    }
+
+    // Temporary compatibility with Game.
+
+    CancelTest() {
+        this.StopScanning();
+    }
+
+    RenderTests() {
+        this.RestoreScannedCells();
+        this.RenderDetectedItems();
+        this.UpdateProgress();
+    }
+
+    // Close the scanner and clear the product state.
 
     Close() {
-        if (this.animationFrame !== null) {
-            cancelAnimationFrame(this.animationFrame);
-            this.animationFrame = null;
-        }
+        this.StopScanning();
 
-        this.activeTest = null;
+        this.currentProduct = null;
+        this.onComplete = null;
 
-        if (this.modal) {
-            this.modal.querySelector(".scanner-monitor")
-                ?.classList.remove("scanning");
+        this.reportCompleted = false;
 
-            if (this.modal.open) {
-                this.modal.close();
-            }
-        }
+        this.controller.Reset();
     }
 
 }

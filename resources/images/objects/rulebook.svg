@@ -1,0 +1,53 @@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 100 100">
+
+    <g transform="rotate(7 50 50)">
+
+        <rect x="18" y="10"
+              width="68" height="81" rx="2"
+              fill="#d0c19e"/>
+
+        <rect x="13" y="6"
+              width="69" height="80" rx="2"
+              fill="#344734"
+              stroke="#233023" stroke-width="2"/>
+
+        <path d="M22 6 V86"
+              stroke="#75816a" stroke-width="2"/>
+
+        <rect x="29" y="16"
+              width="44" height="58"
+              fill="none"
+              stroke="#b3a26b"/>
+
+        <text x="51" y="37"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="5.8"
+              font-weight="bold"
+              fill="#e1d3b3">
+            REGLAMENTO
+        </text>
+
+        <text x="51" y="47"
+              text-anchor="middle"
+              font-family="monospace"
+              font-size="8"
+              fill="#e1d3b3">
+            OFICIAL
+        </text>
+
+        <text x="51" y="65"
+              text-anchor="middle"
+              font-size="9"
+              fill="#b3a26b">
+            I
+        </text>
+
+        <path d="M61 86 V96 L66 92 L71 96 V86"
+              fill="#a34535"/>
+
+    </g>
+
+</svg>

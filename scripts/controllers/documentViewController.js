@@ -6,123 +6,103 @@ export default class DocumentViewController {
         this.controller = documentController;
         this.modal = null;
         this.onComplete = null;
+
+        this.currentProduct = null;
+        this.readOnly = false;
     }
 
-    // Generate the document verification interface.
+    // Escape dynamic text.
+
+    EscapeHTML(value) {
+
+        return String(value ?? "No disponible").replace(
+            /[&<>"']/g,
+            character => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            })[character]
+        );
+    }
+
+    // Generate the compact document interface.
 
     Render() {
 
         return `
 
-            <dialog id="document-verification-modal"
-                    class="document-verification-modal">
+            <dialog
+                id="document-verification-modal"
+                class="document-verification-modal compact-document">
 
                 <div class="document-verification-header">
 
                     <h2>VERIFICACIÓN DOCUMENTAL</h2>
 
-                    <span id="document-verification-counter"
-                          class="document-verification-counter">
+                    <span
+                        id="document-verification-counter"
+                        class="document-verification-counter">
 
-                        0 / 3 campos
+                        0 / 3
 
                     </span>
 
                 </div>
 
+                <div class="compact-document-information">
+
+                    <span>FORMULARIO A-01</span>
+
+                    <span id="document-declared-price"></span>
+
+                </div>
+
                 <p class="document-verification-instructions">
 
-                    Compara los datos declarados con los datos
-                    reales del componente. Registra las
-                    coincidencias y discrepancias encontradas.
+                    Compara los datos y registra las
+                    coincidencias o discrepancias.
 
                 </p>
 
-                <div class="document-comparison-table">
+                <div class="compact-document-table">
 
-                    <div class="official-document">
+                    <div class="compact-document-heading">
 
-                        <div class="document-paper-header">
+                        <span>DOCUMENTO OFICIAL</span>
 
-                            <h3>DOCUMENTO OFICIAL</h3>
-
-                            <p>REGISTRO DE MERCANCÍA</p>
-
-                        </div>
-
-                        <div id="declared-document-fields">
-                        </div>
-
-                        <span class="document-paper-stamp">
-                            REGISTRADO
-                        </span>
+                        <span>DATOS DEL PRODUCTO</span>
 
                     </div>
 
-                    <div class="actual-document">
-
-                        <div class="document-paper-header">
-
-                            <h3>DATOS DEL PRODUCTO</h3>
-
-                            <p>IDENTIFICACIÓN TÉCNICA</p>
-
-                        </div>
-
-                        <div id="actual-document-fields">
-                        </div>
-
-                        <span class="document-paper-stamp">
-                            IDENTIFICADO
-                        </span>
-
-                    </div>
+                    <div id="document-answer-fields"></div>
 
                 </div>
 
-                <div class="document-answer-panel">
+                <div
+                    id="document-verification-status"
+                    class="compact-document-status"
+                    aria-live="polite">
 
-                    <h3>COMPROBACIONES DEL INSPECTOR</h3>
-
-                    <div id="document-answer-fields">
-                    </div>
-
-                </div>
-
-                <div class="document-progress-container">
-
-                    <div class="document-progress-label">
-
-                        <span>
-                            PROGRESO DE VERIFICACIÓN
-                        </span>
-
-                        <span id="document-progress-percentage">
-                            0%
-                        </span>
-
-                    </div>
-
-                    <div class="document-progress-bar">
-
-                        <div id="document-progress-fill"
-                             class="document-progress-fill">
-                        </div>
-
-                    </div>
+                    Selecciona una respuesta por campo.
 
                 </div>
 
                 <div class="document-verification-actions">
 
-                    <button id="close-document-verification-button">
+                    <button
+                        id="close-document-verification-button"
+                        type="button">
 
-                        VOLVER
+                        VOLVER A LA MESA
 
                     </button>
 
-                    <button id="complete-document-verification-button"
-                            disabled>
+                    <button
+                        id="complete-document-verification-button"
+                        type="button"
+                        disabled>
 
                         FINALIZAR VERIFICACIÓN
 
@@ -135,27 +115,41 @@ export default class DocumentViewController {
         `;
     }
 
-    // Open the document verification window.
+    // Open the document verification directly.
 
-    Open(product, onComplete) {
+    Open(product, onComplete = null) {
 
         this.modal = document.getElementById(
             "document-verification-modal"
         );
 
-        if (!this.modal) {
-
+        if (!this.modal || !product) {
             return;
         }
 
+        this.currentProduct = product;
         this.onComplete = onComplete;
+
+        this.readOnly =
+            typeof onComplete !== "function";
 
         if (this.controller.currentProduct !== product) {
 
             this.controller.StartVerification(product);
         }
 
-        this.RenderDocuments();
+        const price = document.getElementById(
+            "document-declared-price"
+        );
+
+        if (price) {
+
+            price.textContent =
+                "VALOR DECLARADO: " +
+                Number(product.price).toLocaleString("es-ES") +
+                " €";
+        }
+
         this.RenderAnswers();
         this.BindEvents();
         this.UpdateProgress();
@@ -166,74 +160,15 @@ export default class DocumentViewController {
         }
     }
 
-    // Display declared and actual product information.
-
-    RenderDocuments() {
-
-        const fields =
-            this.controller.GetComparisonFields();
-
-        this.RenderDocumentFields(
-            "declared-document-fields",
-            fields,
-            "declaredValue"
-        );
-
-        this.RenderDocumentFields(
-            "actual-document-fields",
-            fields,
-            "actualValue"
-        );
-    }
-
-    // Create individual document fields.
-
-    RenderDocumentFields(containerId, fields, valueKey) {
-
-        const container = document.getElementById(
-            containerId
-        );
-
-        container.replaceChildren();
-
-        fields.forEach(field => {
-
-            const fieldContainer =
-                document.createElement("div");
-
-            fieldContainer.className =
-                "document-paper-field";
-
-            const label =
-                document.createElement("span");
-
-            label.className =
-                "document-field-label";
-
-            label.textContent = field.name;
-
-            const value =
-                document.createElement("span");
-
-            value.className =
-                "document-field-value";
-
-            value.textContent =
-                field[valueKey] ?? "No disponible";
-
-            fieldContainer.append(label, value);
-
-            container.appendChild(fieldContainer);
-        });
-    }
-
-    // Display the available comparison answers.
+    // Render each comparison field and its answers.
 
     RenderAnswers() {
 
         const container = document.getElementById(
             "document-answer-fields"
         );
+
+        if (!container) return;
 
         const fields =
             this.controller.GetComparisonFields();
@@ -243,49 +178,77 @@ export default class DocumentViewController {
             const answer =
                 this.controller.GetAnswer(field.id);
 
+            const matched =
+                answer === "match";
+
+            const mismatched =
+                answer === "mismatch";
+
             return `
 
-                <div class="document-answer-row">
+                <div class="compact-document-field">
 
-                    <span class="document-answer-name">
+                    <span class="compact-field-name">
 
-                        ${field.name}
+                        ${this.EscapeHTML(field.name)}
 
                     </span>
 
-                    <button
+                    <div class="compact-document-values">
 
-                        class="document-answer-button ${
-                            answer === "match"
-                                ? "selected"
-                                : ""
-                        }"
+                        <div class="compact-declared-value">
 
-                        data-field="${field.id}"
-                        data-answer="match"
+                            ${this.EscapeHTML(field.declaredValue)}
 
-                        aria-pressed="${answer === "match"}">
+                        </div>
 
-                        ✓ COINCIDE
+                        <div class="compact-actual-value">
 
-                    </button>
+                            ${this.EscapeHTML(field.actualValue)}
 
-                    <button
+                        </div>
 
-                        class="document-answer-button ${
-                            answer === "mismatch"
-                                ? "selected"
-                                : ""
-                        }"
+                    </div>
 
-                        data-field="${field.id}"
-                        data-answer="mismatch"
+                    <div class="compact-document-answers">
 
-                        aria-pressed="${answer === "mismatch"}">
+                        <button
+                            type="button"
 
-                        ✗ DISCREPANCIA
+                            class="document-answer-button ${
+                                matched ? "selected" : ""
+                            }"
 
-                    </button>
+                            data-field="${this.EscapeHTML(field.id)}"
+                            data-answer="match"
+
+                            aria-pressed="${matched}"
+
+                            ${this.readOnly ? "disabled" : ""}>
+
+                            ✓ COINCIDE
+
+                        </button>
+
+                        <button
+                            type="button"
+
+                            class="document-answer-button ${
+                                mismatched ? "selected" : ""
+                            }"
+
+                            data-field="${this.EscapeHTML(field.id)}"
+                            data-answer="mismatch"
+
+                            aria-pressed="${mismatched}"
+
+                            ${this.readOnly ? "disabled" : ""}>
+
+                            ✗ DISCREPANCIA
+
+                        </button>
+
+                    </div>
 
                 </div>
 
@@ -297,38 +260,50 @@ export default class DocumentViewController {
             ".document-answer-button"
         ).forEach(button => {
 
-            button.addEventListener("click", () => {
+            button.onclick = () => {
 
                 this.SelectAnswer(
                     button.dataset.field,
                     button.dataset.answer
                 );
-            });
+            };
         });
     }
 
-    // Configure the verification action buttons.
+    // Configure the action buttons.
 
     BindEvents() {
 
-        document.getElementById(
+        const closeButton = document.getElementById(
             "close-document-verification-button"
-        ).onclick = () => {
+        );
 
-            this.Close();
-        };
-
-        document.getElementById(
+        const completeButton = document.getElementById(
             "complete-document-verification-button"
-        ).onclick = () => {
+        );
 
-            this.CompleteVerification();
-        };
+        if (closeButton) {
+
+            closeButton.onclick = () => {
+
+                this.Close();
+            };
+        }
+
+        if (completeButton) {
+
+            completeButton.onclick = () => {
+
+                this.CompleteVerification();
+            };
+        }
     }
 
-    // Register the player's answer.
+    // Register the selected answer.
 
     SelectAnswer(fieldId, answer) {
+
+        if (this.readOnly) return;
 
         const accepted =
             this.controller.SelectAnswer(
@@ -336,64 +311,106 @@ export default class DocumentViewController {
                 answer
             );
 
-        if (!accepted) {
-
-            return;
-        }
+        if (!accepted) return;
 
         this.RenderAnswers();
         this.UpdateProgress();
     }
 
-    // Update the verification counter and progress bar.
+    // Update the verification counter.
 
     UpdateProgress() {
 
         const progress =
             this.controller.GetProgress();
 
-        document.getElementById(
+        const counter = document.getElementById(
             "document-verification-counter"
-        ).textContent =
-            `${progress.checked} / ${progress.total} campos`;
+        );
 
-        document.getElementById(
-            "document-progress-percentage"
-        ).textContent =
-            `${progress.percentage}%`;
+        const status = document.getElementById(
+            "document-verification-status"
+        );
 
-        document.getElementById(
-            "document-progress-fill"
-        ).style.width =
-            `${progress.percentage}%`;
-
-        document.getElementById(
+        const completeButton = document.getElementById(
             "complete-document-verification-button"
-        ).disabled =
-            !this.controller.IsCompleted();
+        );
+
+        const completed =
+            this.controller.IsCompleted();
+
+        if (counter) {
+
+            counter.textContent =
+                `${progress.checked} / ${progress.total}`;
+        }
+
+        if (status) {
+
+            status.classList.toggle(
+                "completed",
+                completed || this.readOnly
+            );
+
+            if (this.readOnly) {
+
+                status.textContent =
+                    "DOCUMENTACIÓN VERIFICADA";
+
+            } else if (completed) {
+
+                status.textContent =
+                    "TODOS LOS CAMPOS COMPROBADOS";
+
+            } else {
+
+                status.textContent =
+                    "Selecciona una respuesta por campo.";
+            }
+        }
+
+        if (completeButton) {
+
+            completeButton.disabled =
+                !completed || this.readOnly;
+
+            completeButton.classList.toggle(
+                "hidden",
+                this.readOnly
+            );
+        }
     }
 
-    // Complete the verification and return the results.
+    // Complete the verification.
 
     CompleteVerification() {
+
+        if (
+            this.readOnly ||
+            !this.controller.IsCompleted()
+        ) {
+            return;
+        }
 
         const result =
             this.controller.CompleteVerification();
 
-        if (!result) {
+        if (!result) return;
 
-            return;
-        }
+        const callback = this.onComplete;
+
+        this.onComplete = null;
+        this.readOnly = true;
 
         this.Close();
 
-        if (typeof this.onComplete === "function") {
+        if (typeof callback === "function") {
 
-            this.onComplete(result);
+            callback(result);
         }
     }
 
-    // Close the window without losing progress.
+    // Close the document without losing progress.
 
     Close() {
 

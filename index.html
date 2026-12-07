@@ -3,15 +3,22 @@
 <html lang="es">
 
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <meta name="description" content="Hardware, Please: un videojuego de gestión e inspección tecnológica.">
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+          content="Hardware, Please: un videojuego de gestión e inspección tecnológica.">
 
     <title>Hardware, Please</title>
 
+    <link rel="icon" href="data:,">
     <link rel="stylesheet" href="styles/style.css">
+
     <script type="module" src="scripts/app.js"></script>
+
 </head>
 
 <body>
@@ -19,22 +26,32 @@
     <main id="game-container">
 
         <!-- GAME HEADER -->
+
         <header class="game-header">
 
             <div class="logo">
+
                 <span class="logo-icon">⬡</span>
-                <span>HARDWARE<span class="highlight">, PLEASE</span></span>
+
+                <span>
+                    HARDWARE<span class="highlight">, PLEASE</span>
+                </span>
+
             </div>
 
             <div class="system-status">
+
                 <span class="status-indicator"></span>
+
                 SISTEMA OPERATIVO
+
             </div>
 
         </header>
 
 
         <!-- MAIN MENU -->
+
         <section id="main-menu" class="screen">
 
             <div class="hero">
@@ -42,27 +59,43 @@
                 <div class="hero-content">
 
                     <span class="eyebrow">
+
                         AGENCIA INTERNACIONAL DE CONTROL TECNOLÓGICO
+
                     </span>
 
                     <h1>
+
                         EL FUTURO<br>
                         ESTÁ EN TUS <span class="highlight">MANOS</span>
+
                     </h1>
 
                     <p class="hero-description">
-                        Inspecciona mercancías tecnológicas, verifica documentos
-                        y descubre productos ilegales. Cada decisión tiene consecuencias.
+
+                        Ponte en la piel de un inspector de aduanas.
+                        Examina mercancías tecnológicas, verifica documentos
+                        y descubre contrabando.
+                        Cada decisión tiene consecuencias.
+
                     </p>
 
                     <div class="menu-buttons">
 
-                        <button id="start-button" class="btn-primary">
-                            ▶ COMENZAR JORNADA
+                        <button id="start-button"
+                                type="button"
+                                class="btn-primary">
+
+                            ▶ COMENZAR PARTIDA
+
                         </button>
 
-                        <button id="instructions-button" class="btn-secondary">
+                        <button id="instructions-button"
+                                type="button"
+                                class="btn-secondary">
+
                             INSTRUCCIONES
+
                         </button>
 
                     </div>
@@ -72,15 +105,21 @@
                 <div class="hero-decoration">
 
                     <div class="scanner-circle">
+
                         <div class="scanner-inner">
+
                             HW
+
                         </div>
+
                     </div>
 
                     <div class="scanner-line"></div>
 
                     <span class="decoration-label">
+
                         CONTROL SYSTEM // ONLINE
+
                     </span>
 
                 </div>
@@ -89,31 +128,268 @@
 
 
             <!-- GAME INFORMATION -->
+
             <section class="game-info">
 
                 <article class="info-card">
+
                     <span class="info-icon">⌕</span>
+
                     <h3>INSPECCIÓN</h3>
-                    <p>Examina cada componente electrónico.</p>
+
+                    <p>
+
+                        Examina y gira los componentes
+                        para localizar daños físicos.
+
+                    </p>
+
                 </article>
 
                 <article class="info-card">
+
                     <span class="info-icon">▤</span>
+
                     <h3>DOCUMENTACIÓN</h3>
-                    <p>Comprueba modelos, fabricantes y números de serie.</p>
+
+                    <p>
+
+                        Comprueba fabricantes, modelos
+                        y números de serie.
+
+                    </p>
+
                 </article>
 
                 <article class="info-card">
-                    <span class="info-icon">⚙</span>
-                    <h3>DIAGNÓSTICO</h3>
-                    <p>Detecta defectos y manipulaciones.</p>
+
+                    <span class="info-icon">⊕</span>
+
+                    <h3>ESCÁNER</h3>
+
+                    <p>
+
+                        Explora la mercancía y descubre
+                        contenido oculto.
+
+                    </p>
+
                 </article>
 
                 <article class="info-card">
+
                     <span class="info-icon">◇</span>
+
                     <h3>DECISIONES</h3>
-                    <p>Aprueba o rechaza cada mercancía.</p>
+
+                    <p>
+
+                        Aprueba o rechaza las mercancías
+                        siguiendo el reglamento.
+
+                    </p>
+
                 </article>
+
+            </section>
+
+
+            <!-- PERSONAL RECORDS -->
+
+            <section id="personal-records"
+                     class="personal-records">
+
+                <div class="records-header">
+
+                    <div>
+
+                        <span class="records-classification">
+
+                            ARCHIVO CONFIDENCIAL
+
+                        </span>
+
+                        <h2>EXPEDIENTE DEL INSPECTOR</h2>
+
+                        <p>
+
+                            Supera tus mejores resultados
+                            y mejora tu calificación profesional.
+
+                        </p>
+
+                    </div>
+
+                    <span class="records-emblem">
+
+                        ★
+
+                    </span>
+
+                </div>
+
+                <div class="record-statistics">
+
+                    <article class="record-card">
+
+                        <span>MEJOR SALDO FINAL</span>
+
+                        <strong id="record-best-money">
+
+                            0 €
+
+                        </strong>
+
+                    </article>
+
+                    <article class="record-card">
+
+                        <span>MÁXIMOS ACIERTOS</span>
+
+                        <strong id="record-best-correct">
+
+                            0 / 16
+
+                        </strong>
+
+                    </article>
+
+                    <article class="record-card">
+
+                        <span>MEJOR RACHA</span>
+
+                        <strong id="record-best-streak">
+
+                            ×0
+
+                        </strong>
+
+                    </article>
+
+                    <article class="record-card">
+
+                        <span>MEJOR PRECISIÓN</span>
+
+                        <strong id="record-best-accuracy">
+
+                            0 %
+
+                        </strong>
+
+                    </article>
+
+                </div>
+
+
+                <!-- CAREER STATISTICS -->
+
+                <div class="record-details">
+
+                    <div class="record-detail-row">
+
+                        <span>Partidas jugadas</span>
+
+                        <strong id="record-games-played">
+
+                            0
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Partidas superadas</span>
+
+                        <strong id="record-games-won">
+
+                            0
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Partidas perdidas</span>
+
+                        <strong id="record-games-lost">
+
+                            0
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Porcentaje de victorias</span>
+
+                        <strong id="record-win-rate">
+
+                            0 %
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Mercancías inspeccionadas</span>
+
+                        <strong id="record-total-inspections">
+
+                            0
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Precisión global</span>
+
+                        <strong id="record-global-accuracy">
+
+                            0 %
+
+                        </strong>
+
+                    </div>
+
+                    <div class="record-detail-row">
+
+                        <span>Mejor calificación</span>
+
+                        <strong id="record-best-rank">
+
+                            Sin evaluar
+
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                <div class="records-footer">
+
+                    <p id="records-storage-status"
+                       aria-live="polite">
+
+                        Los resultados se almacenan
+                        localmente en este navegador.
+
+                    </p>
+
+                    <button id="reset-records-button"
+                            type="button"
+                            class="reset-records-button">
+
+                        REINICIAR ESTADÍSTICAS
+
+                    </button>
+
+                </div>
 
             </section>
 
@@ -121,32 +397,385 @@
 
 
         <!-- INSTRUCTIONS SCREEN -->
-        <section id="instructions-screen" class="screen hidden">
+
+        <section id="instructions-screen"
+                 class="screen hidden">
 
             <div class="panel">
 
                 <h2>MANUAL DEL INSPECTOR</h2>
 
                 <p>
-                    Tu trabajo consiste en controlar la entrada de productos
-                    tecnológicos en el país.
+
+                    Bienvenido a la Agencia Internacional de Control
+                    Tecnológico. Tu misión consiste en controlar la
+                    entrada de mercancías tecnológicas en el país.
+
                 </p>
 
+
+                <!-- GAME OBJECTIVE -->
+
+                <h3>1. OBJETIVO DE LA PARTIDA</h3>
+
                 <ul>
-                    <li>Comprueba los documentos de cada mercancía.</li>
-                    <li>Examina los números de serie y fabricantes.</li>
-                    <li>Utiliza herramientas de diagnóstico.</li>
-                    <li>Aprueba los productos legales.</li>
-                    <li>Rechaza los productos defectuosos o ilegales.</li>
+
+                    <li>Completa las dos jornadas de trabajo.</li>
+
+                    <li>Procesa ocho mercancías por jornada.</li>
+
+                    <li>Dispones de cuatro minutos por jornada.</li>
+
+                    <li>Mantén un saldo superior a cero.</li>
+
+                    <li>Acumula menos de cinco errores.</li>
+
                 </ul>
 
                 <p>
-                    Cada error tendrá consecuencias económicas.
-                    Mantén tu saldo positivo y controla el número de errores.
+
+                    El saldo, los errores y la racha de aciertos
+                    se conservarán durante toda la partida.
+
                 </p>
 
-                <button id="back-button" class="btn-secondary">
+                <p>
+
+                    Perderás la partida si agotas el tiempo
+                    de una jornada, pierdes todo tu dinero
+                    o acumulas cinco errores.
+
+                </p>
+
+
+                <!-- INSPECTION TOOLS -->
+
+                <h3>2. HERRAMIENTAS DE INSPECCIÓN</h3>
+
+                <ul>
+
+                    <li>
+
+                        <strong>Mercancía:</strong>
+
+                        pulsa sobre el componente para ampliarlo,
+                        girarlo y examinar sus distintas zonas.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Documentación:</strong>
+
+                        compara el fabricante, el modelo y el número
+                        de serie con los datos declarados.
+
+                        Utiliza el símbolo verde cuando coincidan
+                        y el rojo cuando exista una discrepancia.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Escáner:</strong>
+
+                        desplaza el ratón sobre la mercancía
+                        para descubrir posibles objetos ocultos.
+
+                        El progreso se conserva al cerrar el escáner.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Reglamento:</strong>
+
+                        consulta las normas de importación
+                        vigentes durante cada jornada.
+
+                    </li>
+
+                </ul>
+
+
+                <!-- INSPECTION RULES -->
+
+                <h3>3. CRITERIOS DE INSPECCIÓN</h3>
+
+                <ul>
+
+                    <li>
+
+                        Rechaza las mercancías con daños físicos graves.
+
+                    </li>
+
+                    <li>
+
+                        Rechaza las mercancías con discrepancias
+                        documentales.
+
+                    </li>
+
+                    <li>
+
+                        Rechaza las mercancías con material prohibido.
+
+                    </li>
+
+                    <li>
+
+                        Los pequeños arañazos y las marcas superficiales
+                        están permitidos si no existen otras irregularidades.
+
+                    </li>
+
+                    <li>
+
+                        Aprueba las mercancías que cumplan
+                        todas las normas vigentes.
+
+                    </li>
+
+                </ul>
+
+
+                <!-- GAME ECONOMY -->
+
+                <h3>4. ECONOMÍA Y RACHAS</h3>
+
+                <ul>
+
+                    <li>Saldo inicial: 300 €.</li>
+
+                    <li>Decisión correcta: +50 €.</li>
+
+                    <li>Decisión incorrecta: hasta -100 € y un error.</li>
+
+                    <li>Tres aciertos consecutivos: +25 € adicionales.</li>
+
+                    <li>Una decisión incorrecta reinicia la racha.</li>
+
+                    <li>Límite de errores: 5.</li>
+
+                </ul>
+
+                <p>
+
+                    Cuantas más decisiones correctas consecutivas
+                    consigas, mayores serán tus ingresos.
+
+                </p>
+
+
+                <!-- DYNAMIC REGULATIONS -->
+
+                <h3>5. CAMBIOS DE NORMATIVA</h3>
+
+                <p>
+
+                    Las normas de importación pueden cambiar
+                    entre jornadas.
+
+                </p>
+
+                <p>
+
+                    Antes de iniciar el segundo día recibirás
+                    un comunicado oficial con las nuevas restricciones.
+                    Léelo atentamente y consulta siempre
+                    el reglamento vigente.
+
+                </p>
+
+                <p>
+
+                    El tiempo de la segunda jornada no comenzará
+                    hasta que confirmes el inicio de la inspección.
+
+                </p>
+
+
+                <!-- GAME CONTROLS -->
+
+                <h3>6. CONTROLES</h3>
+
+                <ul>
+
+                    <li>
+
+                        <strong>Clic izquierdo:</strong>
+
+                        interactuar con los objetos de la mesa.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Movimiento del ratón:</strong>
+
+                        utilizar el escáner manual.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Sello de aprobación:</strong>
+
+                        permitir la entrada de la mercancía.
+
+                    </li>
+
+                    <li>
+
+                        <strong>Sello de rechazo:</strong>
+
+                        impedir la entrada de la mercancía.
+
+                    </li>
+
+                    <li>
+
+                        <strong>ESC:</strong>
+
+                        abrir el menú de pausa desde la mesa
+                        de inspección.
+
+                    </li>
+
+                </ul>
+
+                <p>
+
+                    Desde el menú de pausa puedes consultar
+                    el reglamento, activar o desactivar el sonido,
+                    reiniciar la partida o regresar al menú principal.
+
+                </p>
+
+
+                <!-- CHARACTER BEHAVIOR -->
+
+                <h3>7. TRANSPORTISTAS</h3>
+
+                <p>
+
+                    Los transportistas tienen diferentes personalidades
+                    y reaccionarán a tus decisiones.
+
+                </p>
+
+                <p>
+
+                    Si tardas demasiado en inspeccionar una mercancía,
+                    el transportista comenzará a impacientarse.
+
+                    No dejes que sus comentarios condicionen
+                    tu decisión final.
+
+                </p>
+
+                <p>
+
+                    Presta atención a sus palabras y a los objetos
+                    que encuentres durante las inspecciones.
+                    No siempre las cosas son lo que parecen.
+
+                </p>
+
+
+                <!-- PERSONAL RECORDS -->
+
+                <h3>8. EXPEDIENTE DEL INSPECTOR</h3>
+
+                <p>
+
+                    Al finalizar una partida se registrarán
+                    tus resultados y estadísticas.
+
+                </p>
+
+                <ul>
+
+                    <li>Intenta superar tu mejor saldo final.</li>
+
+                    <li>Consigue la mayor racha de aciertos posible.</li>
+
+                    <li>Mejora tu precisión durante las inspecciones.</li>
+
+                    <li>Alcanza la categoría de Inspector de élite.</li>
+
+                </ul>
+
+                <p>
+
+                    Los récords se guardan automáticamente
+                    en el navegador y pueden consultarse
+                    desde el menú principal.
+
+                </p>
+
+                <p>
+
+                    Los récords de saldo, precisión y calificación
+                    requieren superar la campaña completa.
+
+                </p>
+
+
+                <!-- GAME TIPS -->
+
+                <h3>9. CONSEJOS</h3>
+
+                <ul>
+
+                    <li>
+
+                        No es obligatorio utilizar todas las herramientas
+                        antes de tomar una decisión.
+
+                    </li>
+
+                    <li>
+
+                        Administra el tiempo disponible.
+
+                    </li>
+
+                    <li>
+
+                        Comprueba cuidadosamente la documentación.
+
+                    </li>
+
+                    <li>
+
+                        No confundas el desgaste superficial
+                        con los daños físicos graves.
+
+                    </li>
+
+                    <li>
+
+                        Consulta las nuevas normas antes de aprobar
+                        una mercancía.
+
+                    </li>
+
+                    <li>
+
+                        Intenta mantener tu racha de aciertos.
+
+                    </li>
+
+                </ul>
+
+                <button id="back-button"
+                        type="button"
+                        class="btn-secondary">
+
                     VOLVER AL MENÚ
+
                 </button>
 
             </div>
@@ -155,15 +784,19 @@
 
 
         <!-- INSPECTION SCREEN -->
-        <section id="inspection-screen" class="screen hidden">
+
+        <section id="inspection-screen"
+                 class="screen hidden">
 
             <div class="panel">
 
                 <h2>MESA DE INSPECCIÓN</h2>
 
                 <p>
+
                     Examina la mercancía y comprueba que cumple
                     con las normas de importación.
+
                 </p>
 
                 <div id="inspection-content">
@@ -178,6 +811,7 @@
 
 
         <!-- GAME FOOTER -->
+
         <footer class="game-footer">
 
             <span>HARDWARE, PLEASE © 2026</span>
@@ -191,4 +825,5 @@
     </main>
 
 </body>
+
 </html>

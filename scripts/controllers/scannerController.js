@@ -1,361 +1,319 @@
 
+import ProductImageController from "./productImageController.js";
+
 export default class ScannerController {
 
     constructor() {
-
-        this.lastScan = null;
         this.currentProduct = null;
-        this.completedTests = new Map();
+        this.lastScan = null;
 
-        // Available diagnostic tests.
+        this.columns = 8;
+        this.rows = 6;
 
-        this.tests = [
+        this.scannedCells = new Set();
+        this.detectedItems = new Map();
 
-            {
-                id: "electronic",
-                name: "Diagnóstico electrónico",
-                description: "Comprobación del funcionamiento del componente.",
-                duration: 2500
-            },
+        this.hiddenItems = [];
 
-            {
-                id: "connections",
-                name: "Análisis de conexiones",
-                description: "Análisis de la estructura y las conexiones del componente.",
-                duration: 2000
-            },
-
-            {
-                id: "authorization",
-                name: "Control de autorización",
-                description: "Consulta del registro de mercancías autorizadas.",
-                duration: 1500
-            }
-
-        ];
-
-        // Product images used by the scanner.
-
-        this.productImages = {
-
-            "Graphics Card": "gpu-front.png",
-            "USB Drive": "usb-front.png",
-            "Motherboard": "motherboard-front.png",
-            "Router": "router-front.png"
-
-        };
+        this.imageController = new ProductImageController();
     }
 
-    // Initialize the scanner for a new product.
+    // Prepare a new product scan.
 
     StartScan(product) {
+        this.Reset();
 
         this.currentProduct = product;
-        this.completedTests.clear();
-        this.lastScan = null;
+
+        this.hiddenItems = this.GetHiddenItems(product);
     }
 
-    // Return the image of the current component.
+    // Load hidden content from the product.
+
+    GetHiddenItems(product) {
+        if (!product) return [];
+
+        const items =
+            typeof product.GetHiddenItems === "function"
+                ? product.GetHiddenItems()
+                : product.hiddenItems;
+
+        if (Array.isArray(items)) {
+
+            return items.filter(item =>
+                ["contraband", "note"].includes(item.type) &&
+                Number.isFinite(item.x) &&
+                Number.isFinite(item.y) &&
+                item.x >= 0 && item.x <= 100 &&
+                item.y >= 0 && item.y <= 100
+            );
+        }
+
+        // Temporary compatibility with existing products.
+
+        if (product.IsIllegal?.()) {
+
+            return [
+                {
+                    id: "contraband-1",
+                    type: "contraband",
+                    name: "Material prohibido",
+                    description: "Material tecnológico no autorizado.",
+                    x: 65,
+                    y: 45
+                }
+            ];
+        }
+
+        return [];
+    }
+
+    // Return the current product image.
 
     GetProductImage() {
+        if (!this.currentProduct) return "";
 
-        if (!this.currentProduct) {
-
-            return "";
-        }
-
-        const image =
-            this.productImages[this.currentProduct.type];
-
-        return image
-            ? `resources/images/products/${image}`
-            : "";
+        return this.imageController.GetImage(
+            this.currentProduct,
+            "front"
+        );
     }
 
-    // Return all available diagnostic tests.
+    // Load the product image with fallback support.
 
-    GetTests() {
+    LoadProductImage(element) {
+        if (!this.currentProduct || !element) return;
 
-        return this.tests;
+        this.imageController.LoadImage(
+            element,
+            this.currentProduct,
+            "front"
+        );
     }
 
-    // Return a specific diagnostic test.
+    // Convert a percentage position into a grid cell.
 
-    GetTest(testId) {
-
-        return this.tests.find(
-            test => test.id === testId
-        ) || null;
-    }
-
-    // Check if a test has already been completed.
-
-    IsTestCompleted(testId) {
-
-        return this.completedTests.has(testId);
-    }
-
-    // Execute a diagnostic test.
-
-    RunTest(testId) {
-
-        if (!this.currentProduct) {
-
-            return null;
-        }
-
-        const test = this.GetTest(testId);
-
-        if (!test) {
-
-            return null;
-        }
-
-        if (this.IsTestCompleted(testId)) {
-
-            return this.GetTestResult(testId);
-        }
-
-        let result = null;
-
-        switch (testId) {
-
-            case "electronic":
-
-                result = this.RunElectronicTest();
-
-                break;
-
-            case "connections":
-
-                result = this.RunConnectionsTest();
-
-                break;
-
-            case "authorization":
-
-                result = this.RunAuthorizationTest();
-
-                break;
-        }
-
-        if (!result) {
-
-            return null;
-        }
-
-        const testResult = {
-
-            id: test.id,
-            name: test.name,
-            status: result.status,
-            message: result.message,
-            completed: true
-
-        };
-
-        this.completedTests.set(
-            testId,
-            testResult
+    GetCell(x, y) {
+        const column = Math.min(
+            this.columns - 1,
+            Math.floor(x / 100 * this.columns)
         );
 
-        return testResult;
+        const row = Math.min(
+            this.rows - 1,
+            Math.floor(y / 100 * this.rows)
+        );
+
+        return row * this.columns + column;
     }
 
-    // Check the electronic condition of the product.
+    // Scan a position on the product surface.
 
-    RunElectronicTest() {
+    ScanPosition(x, y) {
+        if (!this.currentProduct) return null;
 
-        const isDefective =
-            this.currentProduct.IsDefective();
+        if (
+            !Number.isFinite(x) ||
+            !Number.isFinite(y) ||
+            x < 0 || x > 100 ||
+            y < 0 || y > 100
+        ) {
+            return null;
+        }
+
+        const cell = this.GetCell(x, y);
+
+        const isNewCell =
+            !this.scannedCells.has(cell);
+
+        this.scannedCells.add(cell);
+
+        const newItems = [];
+
+        // Reveal hidden content inside the scanned cell.
+
+        this.hiddenItems.forEach((item, index) => {
+
+            const itemId = item.id ?? `item-${index}`;
+
+            if (this.detectedItems.has(itemId)) {
+                return;
+            }
+
+            const itemCell =
+                this.GetCell(item.x, item.y);
+
+            if (cell === itemCell) {
+
+                const detectedItem = {
+                    ...item,
+                    id: itemId
+                };
+
+                this.detectedItems.set(
+                    itemId,
+                    detectedItem
+                );
+
+                newItems.push(detectedItem);
+            }
+
+        });
+
+        const completed = this.IsCompleted();
+
+        if (completed) {
+            this.CompleteScan();
+        }
 
         return {
-
-            status: isDefective
-                ? "warning"
-                : "normal",
-
-            message: isDefective
-
-                ? "Se han detectado irregularidades en la respuesta electrónica."
-
-                : "Respuesta electrónica dentro de los parámetros normales."
-
+            cell,
+            isNewCell,
+            newItems,
+            progress: this.GetProgress(),
+            completed
         };
     }
 
-    // Examine the general condition of the component.
+    // Return the scanned surface.
 
-    RunConnectionsTest() {
-
-        const isDefective =
-            this.currentProduct.IsDefective();
-
-        return {
-
-            status: isDefective
-                ? "warning"
-                : "normal",
-
-            message: isDefective
-
-                ? "Se han detectado anomalías. Se recomienda revisar el estado físico del componente."
-
-                : "No se han detectado anomalías durante el análisis."
-
-        };
+    GetScannedCells() {
+        return Array.from(this.scannedCells);
     }
 
-    // Check the product authorization status.
+    // Return all discovered hidden items.
 
-    RunAuthorizationTest() {
-
-        const isIllegal =
-            this.currentProduct.IsIllegal();
-
-        return {
-
-            status: isIllegal
-                ? "warning"
-                : "normal",
-
-            message: isIllegal
-
-                ? "El identificador del componente presenta restricciones en el registro de mercancías."
-
-                : "El identificador del componente figura en el registro de mercancías autorizadas."
-
-        };
-    }
-
-    // Return the result of a completed test.
-
-    GetTestResult(testId) {
-
-        return this.completedTests.get(testId) || null;
-    }
-
-    // Return every completed diagnostic result.
-
-    GetCompletedTests() {
-
+    GetDetectedItems() {
         return Array.from(
-            this.completedTests.values()
+            this.detectedItems.values()
         );
     }
 
-    // Calculate the overall diagnostic progress.
+    // Check whether prohibited material was discovered.
+
+    HasDetectedContraband() {
+        return this.GetDetectedItems().some(
+            item => item.type === "contraband"
+        );
+    }
+
+    // Check whether a secret note was discovered.
+
+    HasDetectedNote() {
+        return this.GetDetectedItems().some(
+            item => item.type === "note"
+        );
+    }
+
+    // Return the number of detected hidden items.
+
+    GetAnomalies() {
+        return this.detectedItems.size;
+    }
+
+    // Calculate scanned surface progress.
 
     GetProgress() {
-
-        const completed =
-            this.completedTests.size;
-
-        const total =
-            this.tests.length;
+        const completed = this.scannedCells.size;
+        const total = this.columns * this.rows;
 
         return {
-
-            completed: completed,
-
-            total: total,
-
+            completed,
+            total,
             percentage: Math.round(
                 completed / total * 100
-            )
-
+            ),
+            anomalies: this.GetAnomalies()
         };
     }
 
-    // Check if all diagnostic tests are completed.
+    // Check if the entire surface was scanned.
 
     IsCompleted() {
-
         return this.currentProduct !== null &&
-            this.tests.every(
-                test => this.IsTestCompleted(test.id)
-            );
+            this.scannedCells.size ===
+            this.columns * this.rows;
     }
 
-    // Generate the final interactive diagnostic report.
+    // Generate the scanner report.
 
     CompleteScan() {
+        if (!this.IsCompleted()) return null;
 
-        if (!this.IsCompleted()) {
+        if (this.lastScan) return this.lastScan;
 
-            return null;
+        const hasContraband =
+            this.HasDetectedContraband();
+
+        const hasNote =
+            this.HasDetectedNote();
+
+        const progress =
+            this.GetProgress();
+
+        let message = "No se ha detectado contenido oculto.";
+
+        if (hasContraband && hasNote) {
+
+            message =
+                "Material prohibido y nota secreta detectados.";
+
+        } else if (hasContraband) {
+
+            message =
+                "Se ha detectado material prohibido.";
+
+        } else if (hasNote) {
+
+            message =
+                "Se ha encontrado una nota oculta.";
         }
 
-        const originalResult =
-            this.ScanProduct(
-                this.currentProduct
-            );
-
         this.lastScan = {
-
-            ...originalResult,
+            productId: this.currentProduct.id,
 
             completed: true,
 
-            tests: this.GetCompletedTests(),
+            hasContraband,
+            hasNote,
 
-            totalTests: this.tests.length,
+            detectedItems: this.GetDetectedItems(),
 
-            completedTests: this.completedTests.size,
+            scannedCells: this.GetScannedCells(),
 
-            anomalies: this.GetCompletedTests().filter(
-                test => test.status === "warning"
-            ).length
+            totalCells: progress.total,
 
+            percentage: progress.percentage,
+
+            anomalies: progress.anomalies,
+
+            // Temporary compatibility with Game.
+
+            completedTests: progress.completed,
+            totalTests: progress.total,
+
+            message
         };
 
         return this.lastScan;
     }
 
-    // Original scanner method for compatibility.
-
-    ScanProduct(product) {
-
-        const isFunctional =
-            !product.IsDefective();
-
-        const isAuthorized =
-            !product.IsIllegal();
-
-        const result = {
-
-            productId: product.id,
-
-            isFunctional: isFunctional,
-
-            hasDamage: !isFunctional,
-
-            isAuthorized: isAuthorized,
-
-            message: isFunctional
-
-                ? "No se han detectado defectos físicos."
-
-                : "Se han detectado anomalías en el componente.",
-
-            authorizationMessage: isAuthorized
-
-                ? "El componente está autorizado."
-
-                : "Se ha detectado un componente no autorizado."
-
-        };
-
-        this.lastScan = result;
-
-        return result;
-    }
-
-    // Return the last diagnostic report.
+    // Return the last completed scanner report.
 
     GetLastScan() {
-
         return this.lastScan;
+    }
+
+    // Reset the scanner.
+
+    Reset() {
+        this.currentProduct = null;
+        this.lastScan = null;
+
+        this.hiddenItems = [];
+
+        this.scannedCells.clear();
+        this.detectedItems.clear();
     }
 
 }
